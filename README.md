@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ChronosEarth
 
 ChronosEarth, ücretsiz ve anahtarsız kamu veri akışlarını 3B dünya küresinde bir araya getiren sivil durumsal farkındalık uygulamasıdır. Kamu kaynaklarının kapsamı ve güncellenme hızı değişir; uygulama dünyadaki her olayı eksiksiz veya anlık göstermeyi garanti etmez.
@@ -55,3 +56,6 @@ GDACS açık GeoJSON akışı çoklu afet türlerinde en fazla 100 güncel kayd�
 - [Proje durumu](PROJECT_STATE.md)
 - [Sistem tanımı](SPEC.md)
 - [Ajan yönergeleri](AGENTS.md)
+=======
+# ChronosEarth
+>>>>>>> 352e7f8c9161679c612cc8ec5b60bfc2c6929b24
