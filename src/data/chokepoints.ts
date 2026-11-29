@@ -1,0 +1,68 @@
+import type { StrategicChokepoint } from '../types/intel';
+
+export const STRATEGIC_CHOKEPOINTS: StrategicChokepoint[] = [
+  {
+    id: 'choke-istanbul',
+    name: 'İstanbul ve Çanakkale Boğazları (Türk Boğazları)',
+    region: 'Karadeniz / Marmara / Ege',
+    lat: 41.11,
+    lng: 29.07,
+    significance: 'Karadeniz ile Akdeniz arasındaki deniz bağlantısını oluşturan İstanbul ve Çanakkale geçişlerini kapsar.',
+  },
+  {
+    id: 'choke-hormuz',
+    name: 'Hürmüz Boğazı',
+    region: 'Basra Körfezi / Umman Denizi',
+    lat: 26.56,
+    lng: 56.25,
+    significance: 'Basra Körfezi ile Umman Körfezi arasında dar deniz geçişi sağlar.',
+  },
+  {
+    id: 'choke-bab',
+    name: 'Bab el-Mendeb Boğazı',
+    region: 'Kızıldeniz / Aden Körfezi',
+    lat: 12.58,
+    lng: 43.33,
+    significance: 'Kızıldeniz ile Aden Körfezi arasındaki deniz geçişini oluşturur.',
+  },
+  {
+    id: 'choke-suez',
+    name: 'Süveyş Kanalı',
+    region: 'Mısır / Akdeniz - Kızıldeniz',
+    lat: 30.58,
+    lng: 32.55,
+    significance: 'Akdeniz ile Kızıldeniz arasında yapay bir deniz geçişi sağlar.',
+  },
+  {
+    id: 'choke-malacca',
+    name: 'Malakka Boğazı',
+    region: 'Güneydoğu Asya (Malezya / Singapur / Endonezya)',
+    lat: 2.5,
+    lng: 101.5,
+    significance: 'Malakka Yarımadası ile Sumatra arasından geçen önemli bir deniz boğazıdır.',
+  },
+  {
+    id: 'choke-taiwan',
+    name: 'Tayvan Boğazı',
+    region: 'Doğu Asya (Çin - Tayvan)',
+    lat: 24.5,
+    lng: 119.8,
+    significance: 'Tayvan Adası ile Çin ana karası arasındaki deniz geçişidir.',
+  },
+  {
+    id: 'choke-panama',
+    name: 'Panama Kanalı',
+    region: 'Orta Amerika (Atlantik - Pasifik)',
+    lat: 9.08,
+    lng: -79.68,
+    significance: 'Panama Kıstağı üzerinden Atlantik ve Pasifik deniz yollarını bağlar.',
+  },
+  {
+    id: 'choke-gibraltar',
+    name: 'Cebelitarık Boğazı',
+    region: 'Akdeniz - Atlantik',
+    lat: 35.98,
+    lng: -5.6,
+    significance: 'Akdeniz ile Atlantik Okyanusu arasındaki doğal deniz geçişidir.',
+  },
+];

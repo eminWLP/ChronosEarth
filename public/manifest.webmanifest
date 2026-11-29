@@ -1,0 +1,10 @@
+{
+  "name": "ChronosEarth — Küresel Durumsal Farkındalık Küresi",
+  "short_name": "ChronosEarth",
+  "description": "Ücretsiz ve anahtarsız açık kaynak küresel olay, deprem ve afet izleme küresi.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "lang": "tr"
+}
