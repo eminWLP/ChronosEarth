@@ -252,3 +252,100 @@ Her görevde ajan, ilk kod değişikliğinden önce şu bilgileri kısa bir mesa
 
 Bu onay olmadan kod yazılmaz. Kullanıcı "devam et" demeden hiçbir dosya değiştirilmez.
 
+## 1. Mevcut Durum Özeti
+
+- İyi tanımlanmış bir **Vite 8 + React 18 + TypeScript SPA** mimarisi mevcut: veri akışı, harita bileşenleri, filtreler, önbellek ve kümeleme ayrıştırılmış durumda.
+- GDELT, USGS, EONET, GDACS ve NWS için canlı akış desteği; kaynak sağlık durumu, TTL politikaları ve IndexedDB önbelleği bulunuyor.
+- Kümeleme 500 olay eşikten sonra Web Worker'a taşınıyor; globe yüklemesi lazy/suspense ile erteleniyor ve yedek globe placeholder'ı mevcut.
+- Ülke, il/provence, stratejik boğaz, zaman filtresi, yoğunluk ve gece ışıkları gibi kapsamlı masaüstü görselleştirme kabiliyetleri uygulamada.
+- Veri doğruluğu konularında güçlü kısıtlar var: koordinatsız haberler için yapay pin yok, NWS ABD ile sınırlı ve NWS/GDACS konumları yaklaşık olarak açıkça belirtiliyor.
+- `npm run verify` tek noktadan type-check, lint, test, build ve bundle bütçesi kontrollerini yürütüyor; proje durumu hâlihazırda 23 test dosyasından 100 test geçtiğini bildiriyor.
+- README ile uygulama arasında ciddi bir sorun var: README'nin başında `<<<<<<< HEAD`/`=======`/`>>>>>>>` merge çakışma işaretleri bulunuyor.
+
+## 2. Geliştirme Fırsatları (Önceliklendirilized)
+
+1. **README'deki merge çakışmasını temizle ve tek sürüm oluştur**
+   - **Kategori:** Kod Kalitesi
+   - **ÖnceliK:** Yüksek
+   - **Gerekçe:** README'nin ilk bölümünde Git çatışma işaretleri bulunuyor. Bu, kurulum ve proje kabiliyetleriyle ilgili belirsizlik yaratıyor ve ilk izlenimi olumsuz etkiliyor.
+   - **İlgili Dosya/Dizin:** `README.md`, `README` ve `AGENTS.md` içindeki belge doğrulama adımları
+
+2. **Kaynak sağlık modelini olay zamanı ile kontrol zamanından ayrıştır**
+   - **Kategori:** Veri Doğruluğu/Güvenilirliği
+   - **Öncelik:** Yüksek
+   - **Gerekçe:** Projenin en kritik kullanıcı sorularından biri “veri ne zaman geldi ve ne zaman güncellendi?” sorusu. Roadmap bunu da özellikle ister; UI'da son kontrol, olay zamanı, kapsama sınırı ve hatalar ayrı alanlar olarak gösterilmeli.
+   - **İlgili Dosya/Dizin:** `src/services/dataService.ts`, `src/types/intel.ts`, `src/components/TopBar.tsx`
+
+3. **Bozuk, boş, gecikmiş ve kısmi sağlayıcı yanıtlarını tek veri sözleşmesiyle test et**
+   - **Kategori:** Veri Doğruluğu/Güvenilirliği
+   - **Öncelik:** Yüksek
+   - **Gerekçe:** TTL doğru olsa bile boş yanıtın önbelleği temizlemesi veya bozuk JSON’ın eski veriyi silmesi gibi farklar kaynak sağlar. Tüm mapper'lar için hata matrisi test edilmeli.
+   - **İlgili Dosya/Dizin:** `src/services/providerMappers.ts`, `src/services/sourceCachePolicy.ts`, `tests/live-refresh.test.ts`, `tests/provider-mappers.test.ts`
+
+4. **Canlı akış ile başlangıç paketi kapsamını makine tarafından karşılaştırılabilir hale getir**
+   - **Kategori:** Veri Doğruluğu/Güvenilirliği
+   - **Öncelik:** Yüksek
+   - **Gerekçe:** Şu anda canlı akış ve `fetch-data.mjs` kaynak kapsamları birbirinden farklı. Uygulamanın ne zaman başlangıç verisini, ne zaman canlı veriyi kullandığı kullanıcıya açık olmalı.
+   - **İlgili Dosya/Dizin:** `scripts/fetch-data.mjs`, `src/services/dataService.ts`, `src/services/initialDataResolver.ts`, `ARCHITECTURE.md`
+
+5. **Gerçek masaüstü cihazlarda performans bütçesi oluştur**
+   - **Kategori:** Performans
+   - **Öncelik:** Yüksek
+   - **Gerekçe:** Globe paketinin yaklaşık 1,39 MB ham olduğu biliniyor ancak GPU, FPS, bellek ve ilk açılış için gerçek eşikler henüz yok. Uygulama masaüstü odaklı olduğu için ölçüm tarafı kritiktir.
+   - **İlgili Dosya/Dizin:** `scripts/benchmark-globe-clustering.mjs`, `scripts/check-bundle-budget.mjs`, `src/components/GlobeCanvas.tsx`
+
+6. **`App.tsx` durum yönetimini alanlara böl**
+   - **Kategori:** Kod Kalitesi
+   - **Öncelik:** Orta
+   - **Gerekçe:** `App.tsx` yaklaşık 670 satırla veri yükleme, seçimler, zaman filtresi, canlı yenileme, klavye kısayolları ve sayfa düzenini tek bileşende taşıyor. Custom hook veya konteks/feature store sınırları bileşen etkileşimlerini daha güvenli hale getirir.
+   - **İlgili Dosya/Dizin:** `src/App.tsx`, `src/components/`, `src/services/`
+
+7. **Büyük küre bileşenini Dünya, işaretler ve katmanlara daha ince modüllere ayır**
+   - **Kategori:** Kod Kalitesi
+   - **Öncelik:** Orta
+   - **Gerekçe:** `GlobeCanvas.tsx` 45 KB seviyesinde ve farklı katmanları tek yerde topluyor. İnceleme, test ve görselleştirme değişikliklerinde regresyon riski azaltılabilir.
+   - **İlgili Dosya/Dizin:** `src/components/GlobeCanvas.tsx`, `src/services/globe*.ts`, `src/workers/globeCluster.worker.ts`
+
+8. **EMSC SeismicPortal akışını test edilmiş ikincil sismik sağlayıcı olarak ekle**
+   - **Kategori:** Yeni Özellik
+   - **Öncelik:** Orta
+   - **Gerekçe:** ROADMAP'taki en somut yeni veri kaynağı. USGS dışında ikinci küresel deprem kaynağı doğrulanabilirlik ve erişilebilirlik zenginleştirir.
+   - **İlgili Dosya/Dizin:** `src/services/providerMappers.ts`, `src/services/dataService.ts`, `scripts/fetch-data.mjs`, `ROADMAP.md`
+
+9. **SourceScore/sağlayıcı güven gösterimini ölçülebilir kurallara bağla**
+   - **Kategori:** Veri Doğruluğu/Güvenilirliği
+   - **Öncelik:** Orta
+   - **Gerekçe:** Kullanıcıların kaynak güvenini anlaması için puanlamanın nasıl üretildiği, hangi alanlardan türetildiği ve resmi/yerel farklılıkların nasıl işlendiği görünür olmalı.
+   - **İlgili Dosya/Dizin:** `src/types/intel.ts`, `src/services/providerMappers.ts`, `src/components/RightIntelPanel.tsx`, `SPEC.md`
+
+10. **Küresel olay ayrıntılarına bağımsız doğrulama linki veya doğrulama durumunu ekle**
+   - **Kategori:** Kullanıcı Deneyimi
+   - **Öncelik:** Orta
+   - **Gerekçe:** Kullanıcı uygulama içinden kaynağa, rapora veya resmi kayıt sayfasına ulaşmalı. Bu özellikle GDELT, GDACS ve NWS için veri bağlamını artırır.
+   - **İlgili Dosya/Dizin:** `src/components/RightIntelPanel.tsx`, `src/components/GlobalFeedPanel.tsx`, `src/types/intel.ts`
+
+11. **Offline senaryoları için kullanıcıya retry ve önbellek yaşını açıkça sun**
+   - **Kategori:** Kullanıcı Deneyimi
+   - **Öncelik:** Orta
+   - **Gerekçe:** Çevrimdışı önbellek var ancak kullanıcı ne kadar eski veriye baktığını kolayca anlayabilmeli ve yeniden deneme aksiyonunu görebilmeli.
+   - **İlgili Dosya/Dizin:** `src/App.tsx`, `src/components/TopBar.tsx`, `src/services/initialDataResolver.ts`
+
+12. **Erişilebilirlik denetimini kapsamlılaştır**
+   - **Kategori:** Kullanıcı Deneyimi
+   - **Öncelik:** Düşük
+   - **Gerekçe:** Masaüstü odaklı olsa da filtreler, kaynak paneli, modallar ve globe seçimleri klavye odak sırası, isimler ve görünür odak durumlarıyla kullanılabilir olmalı.
+   - **İlgili Dosya/Dizin:** `src/components/`, `tests/`, `src/index.css`
+
+## 3. Riskler ve Dikkat Edilmesi Gerekenler
+
+- **Kaynakların kullanım koşullarını ve CORS/erişim sınırlarını varsaymak:** Yeni sağlayıcı eklemeden lisans, atıf, kota, güncelleme anlamı ve tarayıcı erişimini resmi belgelerden doğrulamak gerekiyor.
+- **Yaklaşık veya temsilî konumları kesin olay koordinatı gibi göstermek:** Özellikle NWS poligon merkezi ve GDACS temsil noktası için UI'da “kesin konum” algısı oluşmamalı.
+- **GDELT haberlerini doğrulanmış olayla karıştırmak:** GDELT koordinatsız veya ikinci el haber akışı olarak kalmalı; başlıkta geçen ülke veya klasör eşlemesi doğrudan olay konumu olmamalı.
+- **Performans optimizasyonunu ölçümden koparmak:** Küre kütüphanesi, ekran boyutu, WebGL/WebGPU desteği ve cihaz kapasitesi nedeniyle agresif görsel erteleme veya üç boyutlu parçaların kaldırılması kullanıcı deneyimini bozulabilir.
+- **Belge ve uygulama gerçeklerini birbirinden koparmak:** `ROADMAP.md`, `PROJECT_STATE.md`, `ARCHITECTURE.md` ve `DECISIONS.md` değişiklikten sonra güncel tutulmalı; uygulanan özellik yol haritasında tekrar edilmemeli.
+
+## 4. Önerilen Sonraki Adım
+
+**Tek öneri:** **Kaynak sağlık modelini ve canlı akış hata/boşluk testlerini birlikte tamamlamak.**
+
+Bunun nedeni, ChronosEarth'in temel değerinin 3B görselleştirme değil, kamu verisini **kaynak sınırlarıyla birlikte güvenilir biçimde sunmak** olması. Mevcut uygulama kaynak durumunu göstermeye başlamış olsa da her sağlayıcı için olay zamanı, son başarı, boş yanıt, bozuk yanıt, TTL dışı önbellek ve kısmi hata davranışlarının tek tutarlı sözleşmede bulunması, veri güvenini en yüksek etkiyle artırır. Bu adım ayrıca EMSC ekleme ve performans ölçümleri için daha güvenli bir temel oluşturur.
