@@ -6,7 +6,7 @@ Bu yol haritasının bitiş tarihi yoktur: ürün geliştikçe öncelikler deği
 
 1. Gerçek masaüstü tarayıcıda açılış, arama/filtre, kaynak hatası, çevrimdışı önbellek yaşı/yeniden deneme ve bu makinede FPS/bellek ölçümüyle performans bütçesi oluştur.
 2. Gerçek cihazda canlı tarayıcı kontrolü (`npm run preview`) ve farklı donanımlarda FPS/bellek ölçümü tamamla.
-3. Araştırmacı izleme listesi için dışa aktarma şablonlarını ve Wikimedia Güncel Olaylar aday kaynağını değerlendir.
+3. Araştırmacı izleme listesi için dışa aktarma şablonlarını ve canlı tarayıcı/performans ölçümlerini tamamla.
 
 ## Sonraki aşama — dünya kapsamını büyüt
 
@@ -22,7 +22,6 @@ Bu yol haritasının bitiş tarihi yoktur: ürün geliştikçe öncelikler deği
 | **UCDP GED API** | HTTP 401 (erişim anahtarı/token gerektiriyor) | — | Çatışma olayları | **`P-01` ile elendi** (anahtar gerektiriyor) |
 | **ACLED** | Zorunlu kayıt ve OAuth/API anahtarı gerektiriyor | — | Çatışma & protesto | **`P-01` ile elendi** (anahtar gerektiriyor) |
 | **NOAA SWPC Alerts** | HTTP 200 (ücretsiz/anahtarsız) | `*` | Uzay hava durumu; coğrafi enlem/boylam yok | **Harita pini için uygun değil** (pimsiz aday) |
-| **Wikimedia REST (Featured/Current)** | HTTP 200 (ücretsiz/anahtarsız) | `*` | Gündem/ansiklopedik özet; olay koordinatı tutarlı değil | **Aday** (ayrı filtre/şema incelemesi gerekir) |
 
 ## Sürekli iyileştirme
 

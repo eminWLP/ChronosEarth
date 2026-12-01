@@ -3,7 +3,7 @@ import { sanitizeHttpUrl } from './urlSanitizer';
 
 const CATEGORIES = new Set(['catisma', 'diplomasi', 'ekonomi', 'afet', 'teknoloji', 'gundem']);
 const SEVERITIES = new Set(['kritik', 'yuksek', 'orta', 'dusuk']);
-const PROVIDERS = new Set(['GDELT', 'USGS', 'EMSC', 'EONET', 'NWS', 'GDACS', 'SWPC', 'SİSTEM']);
+const PROVIDERS = new Set(['GDELT', 'USGS', 'EMSC', 'EONET', 'NWS', 'GDACS', 'SWPC', 'WIKIMEDIA', 'SİSTEM']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);

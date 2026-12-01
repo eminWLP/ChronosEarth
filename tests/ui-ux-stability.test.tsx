@@ -9,7 +9,7 @@ import type { CountryIntel, FilterState } from '../src/types/intel';
 
 const DEFAULT_FILTERS: FilterState = {
   categories: { catisma: true, diplomasi: true, ekonomi: true, afet: true, teknoloji: true, gundem: true },
-  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true },
+  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true, WIKIMEDIA: true },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',
   timeRange: '24h',
@@ -21,7 +21,7 @@ const DEFAULT_FILTERS: FilterState = {
 };
 
 const EMPTY_CATS = { catisma: 1, diplomasi: 1, ekonomi: 1, afet: 1, teknoloji: 1, gundem: 1 };
-const EMPTY_SRCS = { GDELT: 1, USGS: 1, EMSC: 0, EONET: 0, NWS: 0, GDACS: 0, SWPC: 0 };
+const EMPTY_SRCS = { GDELT: 1, USGS: 1, EMSC: 0, EONET: 0, NWS: 0, GDACS: 0, SWPC: 0, WIKIMEDIA: 0 };
 
 describe('UI & UX design tokens and layout stability', () => {
   it('defines obsidian cartography CSS design tokens in src/index.css', () => {

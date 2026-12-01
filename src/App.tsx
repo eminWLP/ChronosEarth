@@ -62,7 +62,7 @@ const INITIAL_FILTERS: FilterState = {
     teknoloji: true,
     gundem: true,
   },
-  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true },
+  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true, WIKIMEDIA: true },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',
   timeRange: '24h',
@@ -177,6 +177,7 @@ export const App: React.FC = () => {
     NWS: filteredEvents.filter((event) => event.provider === 'NWS').length,
     GDACS: filteredEvents.filter((event) => event.provider === 'GDACS').length,
     SWPC: filteredEvents.filter((event) => event.provider === 'SWPC').length,
+    WIKIMEDIA: filteredEvents.filter((event) => event.provider === 'WIKIMEDIA').length,
   }), [filteredEvents]);
 
   const searchResults = useMemo(

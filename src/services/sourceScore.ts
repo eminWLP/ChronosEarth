@@ -83,6 +83,12 @@ export function explainSourceScore(event: IntelEvent): SourceScoreExplanation {
         basisLabel: 'NOAA SWPC Resmi Uzay Hava Bülteni (90/100)',
         explanation: 'ABD NOAA Uzay Hava Tahmin Merkezi tarafından yayımlanan resmi güneş/jeomanyetik uyarı.',
       };
+    case 'WIKIMEDIA':
+      return {
+        score,
+        basisLabel: 'Wikimedia Güncel Olaylar Özeti (88/100)',
+        explanation: 'Wikipedia topluluk editörleri tarafından derlenen güncel olay özeti (CC BY-SA 4.0); birincil saha doğrulaması değildir.',
+      };
     case 'GDELT': {
       const tier =
         score >= 94

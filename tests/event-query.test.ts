@@ -21,6 +21,7 @@ const defaultFilters: FilterState = {
     NWS: true,
     GDACS: true,
     SWPC: true,
+    WIKIMEDIA: true,
   },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',

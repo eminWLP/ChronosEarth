@@ -150,7 +150,7 @@ export interface IntelEvent {
   sourceScore: number;
   url: string;
   imageUrl?: string | null;
-  provider: 'GDELT' | 'USGS' | 'EMSC' | 'EONET' | 'NWS' | 'GDACS' | 'SWPC' | 'SİSTEM';
+  provider: 'GDELT' | 'USGS' | 'EMSC' | 'EONET' | 'NWS' | 'GDACS' | 'SWPC' | 'WIKIMEDIA' | 'SİSTEM';
   magnitude?: number;
   depthKm?: number;
   reviewStatus?: 'reviewed' | 'automatic';
@@ -176,7 +176,7 @@ export interface WorldIntelPayload {
   events: IntelEvent[];
 }
 
-export type DataSourceId = 'GDELT' | 'USGS' | 'EMSC' | 'EONET' | 'NWS' | 'GDACS' | 'SWPC';
+export type DataSourceId = 'GDELT' | 'USGS' | 'EMSC' | 'EONET' | 'NWS' | 'GDACS' | 'SWPC' | 'WIKIMEDIA';
 
 export interface DataSourceHealth {
   id: DataSourceId;

@@ -10,6 +10,7 @@ const SOURCE_SCOPE_META: Record<DataSourceHealth['id'], { scope: string; precisi
   NWS: { scope: 'Yalnızca ABD resmi uyarıları · 10 dk TTL', precision: 'Yaklaşık uyarı alanı' },
   GDACS: { scope: 'Küresel afet (en fazla 100) · 6 dk TTL', precision: 'Yaklaşık kaynak merkezi' },
   SWPC: { scope: 'Küresel uzay havası (NOAA SWPC) · 15 dk TTL', precision: 'Konumsuz (harita pimi konmaz)' },
+  WIKIMEDIA: { scope: 'Küresel güncel olaylar (CC BY-SA 4.0) · 30 dk TTL', precision: 'Konumsuz (harita pimi konmaz)' },
 };
 
 interface SourceHealthPopoverProps {

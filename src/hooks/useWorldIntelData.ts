@@ -19,6 +19,7 @@ const INITIAL_SOURCE_HEALTH: DataSourceHealth[] = [
   { id: 'NWS', label: 'ABD NWS Hava Uyarıları', status: 'loading', updatedAt: null, eventCount: 0, detail: 'ABD resmi aktif hava uyarıları' },
   { id: 'GDACS', label: 'GDACS Küresel Afetler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Küresel çoklu afet erken uyarısı' },
   { id: 'SWPC', label: 'NOAA SWPC Uzay Havası', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Resmi uzay hava durumu uyarıları' },
+  { id: 'WIKIMEDIA', label: 'Wikimedia Güncel Olaylar', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Wikipedia güncel olay özetleri (CC BY-SA 4.0)' },
 ];
 
 /** Başlangıç verisi, IndexedDB önbelleği ve canlı sağlayıcı yenileme döngüsünü yönetir. */
@@ -137,10 +138,11 @@ export function useWorldIntelData(countriesOverride?: CountryIntel[]) {
         refreshed.updatedEonetCount > 0 ||
         refreshed.updatedNwsCount > 0 ||
         refreshed.updatedGdacsCount > 0 ||
-        (refreshed.updatedSwpcCount ?? 0) > 0;
+        (refreshed.updatedSwpcCount ?? 0) > 0 ||
+        (refreshed.updatedWikimediaCount ?? 0) > 0;
       showBanner(
         hasAnyNew
-          ? `Canlı akış güncellendi: ${refreshed.updatedUsgsCount} USGS, ${refreshed.updatedEmscCount} EMSC deprem, ${refreshed.updatedGdeltCount} GDELT haber, ${refreshed.updatedEonetCount} NASA EONET, ${refreshed.updatedNwsCount} ABD NWS, ${refreshed.updatedGdacsCount} GDACS, ${refreshed.updatedSwpcCount ?? 0} SWPC.`
+          ? `Canlı akış güncellendi: ${refreshed.updatedUsgsCount} USGS, ${refreshed.updatedEmscCount} EMSC deprem, ${refreshed.updatedGdeltCount} GDELT haber, ${refreshed.updatedEonetCount} NASA EONET, ${refreshed.updatedNwsCount} ABD NWS, ${refreshed.updatedGdacsCount} GDACS, ${refreshed.updatedSwpcCount ?? 0} SWPC, ${refreshed.updatedWikimediaCount ?? 0} Wikimedia.`
           : 'Kaynaklar kontrol edildi; yeni kayıt bulunmadı veya son bilinen veriler korunuyor.',
         4000
       );

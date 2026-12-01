@@ -273,7 +273,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
         <section>
           <div className="mb-2 flex items-center justify-between">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Veri Kaynakları</div>
-            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC'] as const).some((src) => !filters.sources[src]) && onEnableAllSources && (
+            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC', 'WIKIMEDIA'] as const).some((src) => !filters.sources[src]) && onEnableAllSources && (
               <button
                 type="button"
                 onClick={onEnableAllSources}
@@ -284,7 +284,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
             )}
           </div>
           <div className="space-y-1.5">
-            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC'] as const).map((source) => (
+            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC', 'WIKIMEDIA'] as const).map((source) => (
               <button key={source} type="button" onClick={() => onToggleSource(source)} className={`flex w-full items-center justify-between rounded-xl border px-3 py-1.5 text-left apple-interactive ${filters.sources[source] ? 'border-cyan-400/40 bg-cyan-500/15 text-white' : 'border-white/10 bg-black/20 text-slate-400'}`}>
                 <span className="text-xs font-medium">
                   {source === 'EMSC'
@@ -295,7 +295,9 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
                         ? 'GDACS Küresel Afetler'
                         : source === 'SWPC'
                           ? 'NOAA SWPC Uzay Havası'
-                          : source}
+                          : source === 'WIKIMEDIA'
+                            ? 'Wikimedia Güncel Olaylar'
+                            : source}
                 </span>
                 <span className="font-mono text-[10px] tabular-nums">{sourceCounts[source] ?? 0}</span>
               </button>

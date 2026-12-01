@@ -31,6 +31,7 @@ import {
   mapNwsAlertToIntelEvent,
   mapSwpcAlertToIntelEvent,
   mapUsgsFeatureToIntelEvent,
+  mapWikimediaNewsItemToIntelEvent,
   mergeEventsForRefreshedProviders,
   parseClientGdeltDate,
   type EmscFeature,
@@ -43,6 +44,7 @@ import {
   type NwsAlertsResponse,
   type SwpcAlertItem,
   type UsgsGeoJson,
+  type WikimediaFeaturedResponse,
 } from './providerMappers';
 import { isSourceCacheFresh } from './sourceCachePolicy';
 import type {
@@ -101,6 +103,7 @@ const LIVE_SOURCE_TTLS: Record<DataSourceHealth['id'], number> = {
   NWS: 10 * 60_000,
   GDACS: 6 * 60_000,
   SWPC: 15 * 60_000,
+  WIKIMEDIA: 30 * 60_000,
 };
 
 export async function getCachedSourceHealth(): Promise<Record<DataSourceHealth['id'], string> | null> {
@@ -238,10 +241,10 @@ export async function loadInitialData(): Promise<{
 export async function refreshLiveData(
   currentIntel: WorldIntelPayload,
   countries: CountryIntel[]
-): Promise<{ intel: WorldIntelPayload; updatedUsgsCount: number; updatedEmscCount: number; updatedGdeltCount: number; updatedEonetCount: number; updatedNwsCount: number; updatedGdacsCount: number; updatedSwpcCount: number; sources: DataSourceHealth[] }> {
+): Promise<{ intel: WorldIntelPayload; updatedUsgsCount: number; updatedEmscCount: number; updatedGdeltCount: number; updatedEonetCount: number; updatedNwsCount: number; updatedGdacsCount: number; updatedSwpcCount: number; updatedWikimediaCount: number; sources: DataSourceHealth[] }> {
   const now = Date.now();
   const cachedSourceHealth = await idbGet<Record<DataSourceHealth['id'], string>>('live-source-health');
-  const cachedTimes = { USGS: '', EMSC: '', GDELT: '', EONET: '', NWS: '', GDACS: '', SWPC: '', ...cachedSourceHealth?.payload };
+  const cachedTimes = { USGS: '', EMSC: '', GDELT: '', EONET: '', NWS: '', GDACS: '', SWPC: '', WIKIMEDIA: '', ...cachedSourceHealth?.payload };
   const due: Record<DataSourceHealth['id'], boolean> = {
     USGS: !isSourceCacheFresh(cachedTimes.USGS, now, LIVE_SOURCE_TTLS.USGS),
     EMSC: !isSourceCacheFresh(cachedTimes.EMSC, now, LIVE_SOURCE_TTLS.EMSC),
@@ -250,6 +253,7 @@ export async function refreshLiveData(
     NWS: !isSourceCacheFresh(cachedTimes.NWS, now, LIVE_SOURCE_TTLS.NWS),
     GDACS: !isSourceCacheFresh(cachedTimes.GDACS, now, LIVE_SOURCE_TTLS.GDACS),
     SWPC: !isSourceCacheFresh(cachedTimes.SWPC, now, LIVE_SOURCE_TTLS.SWPC),
+    WIKIMEDIA: !isSourceCacheFresh(cachedTimes.WIKIMEDIA, now, LIVE_SOURCE_TTLS.WIKIMEDIA),
   };
   const findNearestIso = (lat: number, lng: number): CountryIntel | null => {
     let best: CountryIntel | null = null;
@@ -270,7 +274,13 @@ export async function refreshLiveData(
   // Keep GDELT to one bounded request: its public endpoint can throttle bursts.
   const gdeltQuery = '(military OR airstrike OR missile OR ceasefire OR conflict OR election OR diplomacy OR sanctions OR trade OR economy OR cyberattack OR wildfire OR earthquake OR flood OR hurricane OR technology) sourcelang:eng';
 
-  const [usgsRes, emscRes, gdeltRes, eonetRes, nwsRes, gdacsRes, swpcRes] = await Promise.allSettled([
+  const nowDate = new Date(now);
+  const wikiYear = nowDate.getUTCFullYear();
+  const wikiMonth = String(nowDate.getUTCMonth() + 1).padStart(2, '0');
+  const wikiDay = String(nowDate.getUTCDate()).padStart(2, '0');
+  const wikiFallbackIso = `${wikiYear}-${wikiMonth}-${wikiDay}T00:00:00Z`;
+
+  const [usgsRes, emscRes, gdeltRes, eonetRes, nwsRes, gdacsRes, swpcRes, wikiRes] = await Promise.allSettled([
     due.USGS ? fetchJsonWithTimeout<UsgsGeoJson>(
       'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
       8000
@@ -287,6 +297,7 @@ export async function refreshLiveData(
     due.NWS ? fetchJsonWithTimeout<NwsAlertsResponse>('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', 9000) : Promise.resolve(null),
     due.GDACS ? fetchJsonWithTimeout<GdacsResponse>('https://www.gdacs.org/gdacsapi/api/events/geteventlist/events4app', 9000) : Promise.resolve(null),
     due.SWPC ? fetchJsonWithTimeout<SwpcAlertItem[]>('https://services.swpc.noaa.gov/products/alerts.json', 8000) : Promise.resolve(null),
+    due.WIKIMEDIA ? fetchJsonWithTimeout<WikimediaFeaturedResponse>(`https://api.wikimedia.org/feed/v1/wikipedia/en/featured/${wikiYear}/${wikiMonth}/${wikiDay}`, 8000) : Promise.resolve(null),
   ]);
 
   const liveQuakes: IntelEvent[] = usgsRes.status === 'fulfilled' && Array.isArray(usgsRes.value?.features)
@@ -350,6 +361,12 @@ export async function refreshLiveData(
         return event ? [event] : [];
       })
     : [];
+  const liveWikimediaEvents = wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.news)
+    ? wikiRes.value.news.slice(0, 20).flatMap((item) => {
+        const event = mapWikimediaNewsItemToIntelEvent(item, wikiFallbackIso);
+        return event ? [event] : [];
+      })
+    : [];
 
   if (!Object.values(due).some(Boolean)) {
     return {
@@ -361,15 +378,16 @@ export async function refreshLiveData(
       updatedNwsCount: 0,
       updatedGdacsCount: 0,
       updatedSwpcCount: 0,
-      sources: ['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC'].map((id) => {
+      updatedWikimediaCount: 0,
+      sources: ['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC', 'WIKIMEDIA'].map((id) => {
         const sourceId = id as DataSourceHealth['id'];
         return {
           id: sourceId,
-          label: sourceId === 'USGS' ? 'USGS Depremler' : sourceId === 'EMSC' ? 'EMSC Depremler' : sourceId === 'GDELT' ? 'GDELT Haberler' : sourceId === 'EONET' ? 'NASA EONET Afetler' : sourceId === 'NWS' ? 'ABD NWS Hava Uyarıları' : sourceId === 'GDACS' ? 'GDACS Küresel Afetler' : 'NOAA SWPC Uzay Havası',
+          label: sourceId === 'USGS' ? 'USGS Depremler' : sourceId === 'EMSC' ? 'EMSC Depremler' : sourceId === 'GDELT' ? 'GDELT Haberler' : sourceId === 'EONET' ? 'NASA EONET Afetler' : sourceId === 'NWS' ? 'ABD NWS Hava Uyarıları' : sourceId === 'GDACS' ? 'GDACS Küresel Afetler' : sourceId === 'SWPC' ? 'NOAA SWPC Uzay Havası' : 'Wikimedia Güncel Olaylar',
           status: 'online',
           updatedAt: cachedTimes[sourceId] || null,
           eventCount: currentIntel.events.filter((event) => event.provider === sourceId).length,
-          detail: sourceId === 'USGS' ? 'M2.5+ son gün akışı' : sourceId === 'EMSC' ? 'Avrupa-Akdeniz M2.5+ (CC BY 4.0)' : sourceId === 'GDELT' ? 'Küresel haber dizini' : sourceId === 'EONET' ? 'Açık doğal olay kataloğu' : sourceId === 'NWS' ? 'ABD resmi aktif hava uyarıları' : sourceId === 'GDACS' ? 'Küresel çoklu afet erken uyarısı' : 'Resmi uzay hava durumu uyarıları',
+          detail: sourceId === 'USGS' ? 'M2.5+ son gün akışı' : sourceId === 'EMSC' ? 'Avrupa-Akdeniz M2.5+ (CC BY 4.0)' : sourceId === 'GDELT' ? 'Küresel haber dizini' : sourceId === 'EONET' ? 'Açık doğal olay kataloğu' : sourceId === 'NWS' ? 'ABD resmi aktif hava uyarıları' : sourceId === 'GDACS' ? 'Küresel çoklu afet erken uyarısı' : sourceId === 'SWPC' ? 'Resmi uzay hava durumu uyarıları' : 'Wikipedia güncel olay özetleri (CC BY-SA 4.0)',
         };
       }),
     };
@@ -383,9 +401,10 @@ export async function refreshLiveData(
   if (due.NWS && nwsRes.status === 'fulfilled' && Array.isArray(nwsRes.value?.features)) refreshedProviders.add('NWS');
   if (due.GDACS && gdacsRes.status === 'fulfilled' && gdacsRes.value?.type === 'FeatureCollection' && Array.isArray(gdacsRes.value.features)) refreshedProviders.add('GDACS');
   if (due.SWPC && swpcRes.status === 'fulfilled' && Array.isArray(swpcRes.value)) refreshedProviders.add('SWPC');
+  if (due.WIKIMEDIA && wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.news)) refreshedProviders.add('WIKIMEDIA');
   const mergedEvents = mergeEventsForRefreshedProviders(
     currentIntel.events,
-    [...liveNews, ...liveQuakes, ...liveEmscQuakes, ...liveDisasters, ...liveNwsAlerts, ...liveGdacsEvents, ...liveSwpcEvents],
+    [...liveNews, ...liveQuakes, ...liveEmscQuakes, ...liveDisasters, ...liveNwsAlerts, ...liveGdacsEvents, ...liveSwpcEvents, ...liveWikimediaEvents],
     refreshedProviders
   );
 
@@ -414,6 +433,7 @@ export async function refreshLiveData(
     { id: 'NWS', label: 'ABD NWS Hava Uyarıları', status: !due.NWS ? 'online' : nwsRes.status === 'fulfilled' && Array.isArray(nwsRes.value?.features) ? 'online' : 'stale', updatedAt: due.NWS && nwsRes.status === 'fulfilled' && Array.isArray(nwsRes.value?.features) ? checkedAt : cachedTimes.NWS || null, eventCount: mergedEvents.filter((event) => event.provider === 'NWS').length, detail: due.NWS && !(nwsRes.status === 'fulfilled' && Array.isArray(nwsRes.value?.features)) ? `${nwsRes.status === 'rejected' ? describeFetchError(nwsRes.reason) : 'NWS yanıt biçimi beklenenden farklı'} · son bilinen kayıtlar korunuyor` : 'ABD resmi aktif hava uyarıları' },
     { id: 'GDACS', label: 'GDACS Küresel Afetler', status: !due.GDACS ? 'online' : gdacsRes.status === 'fulfilled' && gdacsRes.value?.type === 'FeatureCollection' && Array.isArray(gdacsRes.value.features) ? 'online' : 'stale', updatedAt: due.GDACS && gdacsRes.status === 'fulfilled' && gdacsRes.value?.type === 'FeatureCollection' && Array.isArray(gdacsRes.value.features) ? checkedAt : cachedTimes.GDACS || null, eventCount: mergedEvents.filter((event) => event.provider === 'GDACS').length, detail: due.GDACS && !(gdacsRes.status === 'fulfilled' && gdacsRes.value?.type === 'FeatureCollection' && Array.isArray(gdacsRes.value.features)) ? `${gdacsRes.status === 'rejected' ? describeFetchError(gdacsRes.reason) : 'GDACS yanıt biçimi beklenenden farklı'} · son bilinen kayıtlar korunuyor` : 'Küresel çoklu afet erken uyarısı' },
     { id: 'SWPC', label: 'NOAA SWPC Uzay Havası', status: !due.SWPC ? 'online' : swpcRes.status === 'fulfilled' && Array.isArray(swpcRes.value) ? 'online' : 'stale', updatedAt: due.SWPC && swpcRes.status === 'fulfilled' && Array.isArray(swpcRes.value) ? checkedAt : cachedTimes.SWPC || null, eventCount: mergedEvents.filter((event) => event.provider === 'SWPC').length, detail: due.SWPC && !(swpcRes.status === 'fulfilled' && Array.isArray(swpcRes.value)) ? `${swpcRes.status === 'rejected' ? describeFetchError(swpcRes.reason) : 'SWPC yanıt biçimi beklenenden farklı'} · son bilinen kayıtlar korunuyor` : 'Resmi uzay hava durumu uyarıları' },
+    { id: 'WIKIMEDIA', label: 'Wikimedia Güncel Olaylar', status: !due.WIKIMEDIA ? 'online' : wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.news) ? 'online' : 'stale', updatedAt: due.WIKIMEDIA && wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.news) ? checkedAt : cachedTimes.WIKIMEDIA || null, eventCount: mergedEvents.filter((event) => event.provider === 'WIKIMEDIA').length, detail: due.WIKIMEDIA && !(wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.news)) ? `${wikiRes.status === 'rejected' ? describeFetchError(wikiRes.reason) : 'Wikimedia yanıt biçimi beklenenden farklı'} · son bilinen kayıtlar korunuyor` : 'Wikipedia güncel olay özetleri (CC BY-SA 4.0)' },
   ];
   const nextTimes = { ...cachedTimes };
   for (const source of sources) {
@@ -429,6 +449,7 @@ export async function refreshLiveData(
     updatedNwsCount: liveNwsAlerts.length,
     updatedGdacsCount: liveGdacsEvents.length,
     updatedSwpcCount: liveSwpcEvents.length,
+    updatedWikimediaCount: liveWikimediaEvents.length,
     sources,
   };
 }

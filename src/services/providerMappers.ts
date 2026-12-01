@@ -31,6 +31,10 @@ export {
 } from './mappers/hazardMappers';
 export {
   mapGdeltArticleToIntelEvent,
+  mapWikimediaNewsItemToIntelEvent,
   parseClientGdeltDate,
+  stripHtmlToText,
   type GdeltDocResponse,
+  type WikimediaFeaturedResponse,
+  type WikimediaNewsItem,
 } from './mappers/newsMappers';

@@ -22,6 +22,7 @@ function makeFilters(overrides: Partial<FilterState> = {}): FilterState {
       NWS: true,
       GDACS: true,
       SWPC: true,
+      WIKIMEDIA: true,
     },
     minSeverity: 'tumu',
     timeRange: '24h',
@@ -40,7 +41,7 @@ function makeCategoryCounts(): Record<EventCategory, number> {
 }
 
 function makeSourceCounts(): Record<DataSourceId, number> {
-  return { USGS: 12, EMSC: 4, GDELT: 44, EONET: 3, NWS: 8, GDACS: 2, SWPC: 1 };
+  return { USGS: 12, EMSC: 4, GDELT: 44, EONET: 3, NWS: 8, GDACS: 2, SWPC: 1, WIKIMEDIA: 3 };
 }
 
 function renderPanel(

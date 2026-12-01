@@ -18,6 +18,7 @@ const PROVIDER_DISPLAY_NAMES: Record<IntelEvent['provider'], string> = {
   GDACS: 'GDACS · Küresel Afet Uyarı ve Koordinasyon Sistemi',
   GDELT: 'GDELT DOC 2.0 Global Event Database',
   SWPC: 'NOAA Uzay Hava Tahmin Merkezi (SWPC)',
+  WIKIMEDIA: 'Wikimedia Güncel Olaylar (CC BY-SA 4.0)',
   SİSTEM: 'ChronosEarth',
 };
 
@@ -35,6 +36,8 @@ function getProviderRecordLabel(ev: IntelEvent): string {
       return 'Küresel afet erken uyarısı; bağımsız olay teyidi değildir';
     case 'SWPC':
       return 'NOAA resmi uzay hava uyarısı; yeryüzü pimi içermez';
+    case 'WIKIMEDIA':
+      return 'Wikipedia güncel olay özeti; koordinat içermez';
     case 'GDELT':
       return 'GDELT haber dizini; bağımsız teyit değildir';
     default:

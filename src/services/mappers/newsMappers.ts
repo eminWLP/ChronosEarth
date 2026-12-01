@@ -69,3 +69,85 @@ export function mapGdeltArticleToIntelEvent<T extends { nameEn: string; nameTr: 
     locationPrecision: locationEvidence.locationPrecision,
   };
 }
+
+export interface WikimediaNewsLink {
+  titles?: { normalized?: string };
+  timestamp?: string;
+  extract?: string;
+  thumbnail?: { source?: string };
+  content_urls?: { desktop?: { page?: string } };
+}
+
+export interface WikimediaNewsItem {
+  story?: string;
+  links?: WikimediaNewsLink[];
+}
+
+export interface WikimediaFeaturedResponse {
+  news?: WikimediaNewsItem[];
+}
+
+export function stripHtmlToText(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function mapWikimediaNewsItemToIntelEvent(
+  item: WikimediaNewsItem,
+  fallbackIsoDate: string
+): IntelEvent | null {
+  const storyText = stripHtmlToText(item?.story || '');
+  if (!storyText) return null;
+
+  const firstLink = Array.isArray(item.links) ? item.links[0] : undefined;
+  const pageUrl = sanitizeHttpUrl(
+    firstLink?.content_urls?.desktop?.page,
+    'https://en.wikipedia.org/wiki/Portal:Current_events'
+  );
+  const publishedAt =
+    normalizeSourceTimestamp(firstLink?.timestamp) || normalizeSourceTimestamp(fallbackIsoDate);
+  if (!publishedAt) return null;
+
+  const category = classifyLiveHeadline(storyText, firstLink?.extract || '');
+  const severity = category === 'catisma' || category === 'afet' ? 'yuksek' : 'orta';
+  const extract = firstLink?.extract?.trim();
+
+  return {
+    id: `wikimedia-${hashStableId(storyText)}`,
+    titleTr: `${CATEGORY_SHORT_LABELS[category]} — ${storyText}`.slice(0, 220),
+    originalTitle: storyText.slice(0, 220),
+    summaryTr: [
+      'Wikimedia Güncel Olaylar (CC BY-SA 4.0) editöryal özeti; haber metni küre koordinatı taşımaz.',
+      extract ? extract.slice(0, 420) : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 1200),
+    category,
+    severity,
+    lat: null,
+    lng: null,
+    countryIso3: null,
+    countryNameTr: 'Küresel / Konumsuz',
+    locationNameTr: 'Wikimedia güncel olay · koordinatsız',
+    publishedAt,
+    sourceDomain: 'en.wikipedia.org',
+    sourceCountry: 'Küresel',
+    sourceName: 'Wikimedia REST Featured (CC BY-SA 4.0)',
+    sourceCount: 1,
+    sourceScore: 88,
+    url: pageUrl,
+    imageUrl: sanitizeHttpUrl(firstLink?.thumbnail?.source) || null,
+    provider: 'WIKIMEDIA',
+    locationPrecision: 'unknown',
+  };
+}

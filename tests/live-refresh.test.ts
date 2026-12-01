@@ -168,6 +168,20 @@ function validProviderPayload(provider: DataSourceId): unknown {
           message: 'Space Weather Message Code: ALTEF3\r\nSerial Number: 3781\r\nALERT: Electron 2MeV Integral Flux',
         },
       ];
+    case 'WIKIMEDIA':
+      return {
+        news: [
+          {
+            story: '<!--Nov 26-->Summit talks conclude in Geneva.',
+            links: [
+              {
+                timestamp: '2026-11-26T10:00:00Z',
+                content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Geneva' } },
+              },
+            ],
+          },
+        ],
+      };
   }
 }
 
@@ -185,6 +199,8 @@ function emptyProviderPayload(provider: DataSourceId): unknown {
       return { type: 'FeatureCollection', features: [] };
     case 'SWPC':
       return [];
+    case 'WIKIMEDIA':
+      return { news: [] };
   }
 }
 
@@ -256,6 +272,8 @@ function invalidBoundaryPayload(provider: DataSourceId): unknown {
       };
     case 'SWPC':
       return [{ product_id: 'EF3A', issue_datetime: 'invalid-date', message: 'Bad alert' }];
+    case 'WIKIMEDIA':
+      return { news: [{ story: '   ', links: [] }] };
   }
 }
 
@@ -267,6 +285,7 @@ function matchProviderFromUrl(url: string): DataSourceId {
   if (url.includes('api.weather.gov')) return 'NWS';
   if (url.includes('gdacs.org')) return 'GDACS';
   if (url.includes('services.swpc.noaa.gov')) return 'SWPC';
+  if (url.includes('api.wikimedia.org')) return 'WIKIMEDIA';
   throw new Error(`Unexpected URL: ${url}`);
 }
 
@@ -278,6 +297,7 @@ const PROVIDER_CASES: Array<{ provider: DataSourceId; ttlMs: number; urlMatch: s
   { provider: 'NWS', ttlMs: 10 * 60_000, urlMatch: 'api.weather.gov' },
   { provider: 'GDACS', ttlMs: 6 * 60_000, urlMatch: 'gdacs.org' },
   { provider: 'SWPC', ttlMs: 15 * 60_000, urlMatch: 'services.swpc.noaa.gov' },
+  { provider: 'WIKIMEDIA', ttlMs: 30 * 60_000, urlMatch: 'api.wikimedia.org' },
 ];
 
 describe('refreshLiveData (live providers, TTL, errors & IndexedDB cache)', () => {
@@ -301,7 +321,7 @@ describe('refreshLiveData (live providers, TTL, errors & IndexedDB cache)', () =
 
     const first = await refreshLiveData(emptyPayload(), sampleCountries);
 
-    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
     expect(first.updatedUsgsCount).toBe(1);
     expect(first.updatedEmscCount).toBe(1);
     expect(first.updatedGdeltCount).toBe(1);
@@ -309,6 +329,7 @@ describe('refreshLiveData (live providers, TTL, errors & IndexedDB cache)', () =
     expect(first.updatedNwsCount).toBe(1);
     expect(first.updatedGdacsCount).toBe(1);
     expect(first.updatedSwpcCount).toBe(1);
+    expect(first.updatedWikimediaCount).toBe(1);
     expect(first.sources.every((s) => s.status === 'online')).toBe(true);
 
     const gdeltEvent = first.intel.events.find((e) => e.provider === 'GDELT');
@@ -324,7 +345,7 @@ describe('refreshLiveData (live providers, TTL, errors & IndexedDB cache)', () =
     fetchMock.mockClear();
     const second = await refreshLiveData(first.intel, sampleCountries);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(second.intel.events).toHaveLength(7);
+    expect(second.intel.events).toHaveLength(8);
 
     // +35s (65s total): only USGS (60s TTL) is due; EMSC (90s TTL) stays cached
     vi.advanceTimersByTime(35_000);

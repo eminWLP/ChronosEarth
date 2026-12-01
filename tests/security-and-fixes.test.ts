@@ -68,7 +68,7 @@ describe('security and bugfix regressions', () => {
   it('filterEvents rejects NaN dates and updateRegionsWithLiveEvents resets stale counts on empty events', () => {
     const baseFilters: FilterState = {
       categories: { catisma: true, diplomasi: true, ekonomi: true, afet: true, teknoloji: true, gundem: true },
-      sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true },
+      sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true, WIKIMEDIA: true },
       minSeverity: 'tumu',
       sourceScoreFilter: 'tumu',
       timeRange: '24h',

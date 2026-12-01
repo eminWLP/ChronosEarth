@@ -6,7 +6,7 @@ import type { FilterState } from '../src/types/intel';
 
 const DEFAULT_FILTERS: FilterState = {
   categories: { catisma: true, diplomasi: true, ekonomi: true, afet: true, teknoloji: true, gundem: true },
-  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true },
+  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true, WIKIMEDIA: true },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',
   timeRange: '24h',
