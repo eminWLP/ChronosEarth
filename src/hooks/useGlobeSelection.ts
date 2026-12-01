@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchCountryProvincesGeo } from '../services/dataService';
+import { fetchCountryDistrictsGeo } from '../services/districtGeoService';
+import { fetchDisputedAreasGeo } from '../services/disputedGeoService';
 import type {
   CountryIntel,
+  DisputedAreaFeature,
+  DistrictFeature,
   IntelEvent,
   ProvinceFeature,
   ProvinceInfo,
@@ -20,18 +24,26 @@ export interface GlobeFocusTarget {
   nonce: number;
 }
 
-/** Küre üzerindeki ülke, il, bölge, boğaz ve olay seçimlerini ile idari sınır yüklemelerini yönetir. */
+/** Küre üzerindeki ülke, il, ilçe, tartışmalı alan, bölge, boğaz ve olay seçimlerini yönetir. */
 export function useGlobeSelection(
   countriesList: CountryIntel[],
-  setAutoRotate: (value: boolean) => void
+  setAutoRotate: (value: boolean) => void,
+  layerOptions?: { showDistricts?: boolean; showDisputedAreas?: boolean }
 ) {
+  const showDistricts = Boolean(layerOptions?.showDistricts);
+  const showDisputedAreas = Boolean(layerOptions?.showDisputedAreas);
   const [selectedCountry, setSelectedCountry] = useState<CountryIntel | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<IntelEvent | null>(null);
   const [selectedProvince, setSelectedProvince] = useState<ProvinceInfo | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<RegionInfo | null>(null);
   const [selectedChokepoint, setSelectedChokepoint] = useState<StrategicChokepoint | null>(null);
+  const [selectedDisputedArea, setSelectedDisputedArea] = useState<DisputedAreaFeature | null>(null);
   const [provinceFeatures, setProvinceFeatures] = useState<ProvinceFeature[]>([]);
   const [provinceLayerLoad, setProvinceLayerLoad] = useState<ProvinceLayerLoad | null>(null);
+  const [districtFeatures, setDistrictFeatures] = useState<DistrictFeature[]>([]);
+  const [districtLayerLoad, setDistrictLayerLoad] = useState<ProvinceLayerLoad | null>(null);
+  const [disputedAreas, setDisputedAreas] = useState<DisputedAreaFeature[]>([]);
+  const [disputedLayerStatus, setDisputedLayerStatus] = useState<ProvinceLayerStatus>('idle');
   const [focusTarget, setFocusTarget] = useState<GlobeFocusTarget | null>(null);
 
   useEffect(() => {
@@ -62,12 +74,65 @@ export function useGlobeSelection(
     };
   }, [selectedCountry]);
 
+  useEffect(() => {
+    if (!selectedCountry || !showDistricts) {
+      setDistrictFeatures([]);
+      setDistrictLayerLoad(null);
+      return;
+    }
+    let active = true;
+    setDistrictFeatures([]);
+    setDistrictLayerLoad({ countryIso3: selectedCountry.iso3, status: 'loading' });
+    fetchCountryDistrictsGeo(selectedCountry.iso2, selectedCountry.iso3)
+      .then((feats) => {
+        if (!active) return;
+        setDistrictFeatures(feats);
+        setDistrictLayerLoad({
+          countryIso3: selectedCountry.iso3,
+          status: feats.length > 0 ? 'available' : 'unavailable',
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setDistrictFeatures([]);
+        setDistrictLayerLoad({ countryIso3: selectedCountry.iso3, status: 'unavailable' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCountry, showDistricts]);
+
+  useEffect(() => {
+    if (!showDisputedAreas) return;
+    let active = true;
+    setDisputedLayerStatus('loading');
+    fetchDisputedAreasGeo()
+      .then((feats) => {
+        if (!active) return;
+        setDisputedAreas(feats);
+        setDisputedLayerStatus(feats.length > 0 ? 'available' : 'unavailable');
+      })
+      .catch(() => {
+        if (!active) return;
+        setDisputedLayerStatus('unavailable');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showDisputedAreas]);
+
   const focusNonceRef = useRef(0);
 
   const provinceLayerStatus: ProvinceLayerStatus = !selectedCountry
     ? 'idle'
     : provinceLayerLoad?.countryIso3 === selectedCountry.iso3
       ? provinceLayerLoad.status
+      : 'loading';
+
+  const districtLayerStatus: ProvinceLayerStatus = !selectedCountry || !showDistricts
+    ? 'idle'
+    : districtLayerLoad?.countryIso3 === selectedCountry.iso3
+      ? districtLayerLoad.status
       : 'loading';
 
   const triggerFocus = useCallback((lat: number, lng: number, altitude = 1.45) => {
@@ -81,6 +146,7 @@ export function useGlobeSelection(
     setSelectedProvince(null);
     setSelectedRegion(null);
     setSelectedChokepoint(null);
+    setSelectedDisputedArea(null);
   }, []);
 
   const handleSelectCountry = useCallback(
@@ -89,6 +155,7 @@ export function useGlobeSelection(
       setSelectedProvince(null);
       setSelectedRegion(null);
       setSelectedChokepoint(null);
+      setSelectedDisputedArea(null);
       setSelectedCountry(country);
       setAutoRotate(false);
       triggerFocus(country.lat, country.lng, 1.55);
@@ -102,6 +169,7 @@ export function useGlobeSelection(
       setSelectedProvince(null);
       setSelectedRegion(null);
       setSelectedChokepoint(null);
+      setSelectedDisputedArea(null);
       setSelectedEvent(event);
       setAutoRotate(false);
       if (event.lat !== null && event.lng !== null) triggerFocus(event.lat, event.lng, 1.28);
@@ -115,6 +183,7 @@ export function useGlobeSelection(
       setSelectedEvent(null);
       setSelectedProvince(null);
       setSelectedChokepoint(null);
+      setSelectedDisputedArea(null);
       setAutoRotate(false);
       triggerFocus(region.lat, region.lng, 0.95);
     },
@@ -126,6 +195,7 @@ export function useGlobeSelection(
       setSelectedEvent(null);
       setSelectedRegion(null);
       setSelectedChokepoint(null);
+      setSelectedDisputedArea(null);
       setSelectedProvince(province);
       setAutoRotate(false);
       const country = countriesList.find((c) => c.iso3 === province.countryIso3);
@@ -141,9 +211,24 @@ export function useGlobeSelection(
       setSelectedEvent(null);
       setSelectedProvince(null);
       setSelectedRegion(null);
+      setSelectedDisputedArea(null);
       setSelectedChokepoint(chokepoint);
       setAutoRotate(false);
       triggerFocus(chokepoint.lat, chokepoint.lng, 0.95);
+    },
+    [setAutoRotate, triggerFocus]
+  );
+
+  const handleSelectDisputedArea = useCallback(
+    (area: DisputedAreaFeature) => {
+      setSelectedCountry(null);
+      setSelectedEvent(null);
+      setSelectedProvince(null);
+      setSelectedRegion(null);
+      setSelectedChokepoint(null);
+      setSelectedDisputedArea(area);
+      setAutoRotate(false);
+      triggerFocus(area.properties.lat, area.properties.lng, 0.95);
     },
     [setAutoRotate, triggerFocus]
   );
@@ -188,8 +273,13 @@ export function useGlobeSelection(
     selectedProvince,
     selectedRegion,
     selectedChokepoint,
+    selectedDisputedArea,
     provinceFeatures,
     provinceLayerStatus,
+    districtFeatures,
+    districtLayerStatus,
+    disputedAreas,
+    disputedLayerStatus,
     focusTarget,
     clearSelections,
     handleSelectCountry,
@@ -197,6 +287,7 @@ export function useGlobeSelection(
     handleSelectRegion,
     handleSelectProvince,
     handleSelectChokepoint,
+    handleSelectDisputedArea,
     handleSelectSearchResult,
     handleResetView,
     refreshCountryProvinces,

@@ -2,7 +2,16 @@ import { CATEGORY_META, formatNumberTr, formatRelativeTimeTr, getCategorySvg } f
 import { type GlobeEventGroup } from './globeClusters';
 import { getClusterFocusAltitude } from './globeControls';
 import { getGlobeMarkerZIndex } from './globeMarkerPriority';
-import type { CountryFeature, EventCategory, IntelEvent, ProvinceFeature, RegionInfo, StrategicChokepoint } from '../types/intel';
+import type {
+  CountryFeature,
+  DisputedAreaFeature,
+  DistrictFeature,
+  EventCategory,
+  IntelEvent,
+  ProvinceFeature,
+  RegionInfo,
+  StrategicChokepoint,
+} from '../types/intel';
 
 export type GlobeOverlayItem =
   | GlobeEventGroup
@@ -38,7 +47,39 @@ export function positionEventTooltip(marker: HTMLElement): void {
 }
 
 export function buildPolygonTooltipHtml(d: object, selectedCountryName?: string): string {
-  const anyFeat = d as { isProvinceFeature?: boolean; properties?: Record<string, unknown> };
+  const anyFeat = d as {
+    isProvinceFeature?: boolean;
+    isDistrictFeature?: boolean;
+    isDisputedAreaFeature?: boolean;
+    properties?: Record<string, unknown>;
+  };
+  if (anyFeat.isDisputedAreaFeature) {
+    const disp = anyFeat.properties as unknown as DisputedAreaFeature['properties'];
+    return `
+      <div style="background:rgba(28,28,30,0.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(245,158,11,0.45);padding:10px 14px;border-radius:16px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;color:#f5f5f7;min-width:210px;max-width:280px;box-shadow:0 16px 36px rgba(0,0,0,0.65);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span style="font-weight:700;font-size:13px;letter-spacing:-0.02em;color:#ffffff;">${escapeHtml(disp.nameTr)}</span>
+          <span style="font-size:10px;background:rgba(245,158,11,0.22);color:#fbbf24;border:1px solid rgba(245,158,11,0.45);padding:1px 7px;border-radius:9999px;font-weight:600;">Tartışmalı / Kontrol</span>
+        </div>
+        <div style="font-size:11px;color:#e5e7eb;margin-top:5px;">Fiili Yönetim: <b style="color:#fbbf24;">${escapeHtml(disp.administeringCountry)}</b></div>
+        <div style="font-size:11px;color:#cbd5e1;margin-top:3px;line-height:1.35;">${escapeHtml(disp.note)}</div>
+        <div style="font-size:10px;color:#94a3b8;margin-top:6px;border-top:1px solid rgba(255,255,255,0.12);padding-top:4px;">Natural Earth 10m · Ayrıntılar için tıklayın</div>
+      </div>
+    `;
+  }
+  if (anyFeat.isDistrictFeature) {
+    const dist = anyFeat.properties as unknown as DistrictFeature['properties'];
+    const countryTitle = selectedCountryName || dist.countryIso3;
+    return `
+      <div style="background:rgba(28,28,30,0.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(56,189,248,0.35);padding:8px 12px;border-radius:14px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;color:#f5f5f7;min-width:160px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span style="font-weight:700;font-size:12px;color:#ffffff;">${escapeHtml(dist.name)}</span>
+          <span style="font-size:10px;background:rgba(56,189,248,0.2);color:#7dd3fc;border:1px solid rgba(56,189,248,0.35);padding:1px 6px;border-radius:9999px;font-weight:600;">${escapeHtml(dist.type || 'İlçe')}</span>
+        </div>
+        <div style="font-size:11px;color:#9ca3af;margin-top:3px;">${escapeHtml(countryTitle)} · ADM2</div>
+      </div>
+    `;
+  }
   if (anyFeat.isProvinceFeature) {
     const prov = anyFeat.properties as unknown as ProvinceFeature['properties'];
     const countryTitle = selectedCountryName || prov.countryIso3;

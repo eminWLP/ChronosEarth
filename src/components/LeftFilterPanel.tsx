@@ -21,6 +21,10 @@ interface LeftFilterPanelProps {
   provinceCountryName: string | null;
   provinceLayerStatus: 'idle' | 'loading' | 'available' | 'unavailable';
   provinceFeatureCount: number;
+  districtLayerStatus?: 'idle' | 'loading' | 'available' | 'unavailable';
+  districtFeatureCount?: number;
+  disputedLayerStatus?: 'idle' | 'loading' | 'available' | 'unavailable';
+  disputedAreaCount?: number;
   onToggleCategory: (category: EventCategory) => void;
   onToggleSource: (source: DataSourceId) => void;
   onEnableAllCategories?: () => void;
@@ -28,6 +32,8 @@ interface LeftFilterPanelProps {
   onChangeSeverity: (severity: 'tumu' | 'kritik' | 'yuksek') => void;
   onChangeSourceScore: (score: SourceScoreTier) => void;
   onToggleProvinces: () => void;
+  onToggleDistricts?: () => void;
+  onToggleDisputedAreas?: () => void;
   onToggleChokepoints: () => void;
   onToggleEventDensity: () => void;
   onToggleCountryChoropleth?: () => void;
@@ -50,6 +56,10 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
   provinceCountryName,
   provinceLayerStatus,
   provinceFeatureCount,
+  districtLayerStatus = 'idle',
+  districtFeatureCount = 0,
+  disputedLayerStatus = 'idle',
+  disputedAreaCount = 0,
   onToggleCategory,
   onToggleSource,
   onEnableAllCategories,
@@ -57,6 +67,8 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
   onChangeSeverity,
   onChangeSourceScore,
   onToggleProvinces,
+  onToggleDistricts,
+  onToggleDisputedAreas,
   onToggleChokepoints,
   onToggleEventDensity,
   onToggleCountryChoropleth,
@@ -132,6 +144,72 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
                       ? `${provinceCountryName}: ${provinceFeatureCount} idari alan çiziliyor.`
                       : `${provinceCountryName} için açık sınır verisi bulunamadı.`}
             </p>
+
+            {onToggleDistricts && (
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleDistricts}
+                  aria-pressed={Boolean(filters.showDistricts)}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left apple-interactive ${
+                    filters.showDistricts
+                      ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
+                      : 'content-item-surface text-slate-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-3.5 w-3.5 text-cyan-300" />
+                    <span className="text-xs font-medium text-slate-100">İlçe Sınırları (ADM2)</span>
+                  </div>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${filters.showDistricts ? 'bg-cyan-400/30 text-cyan-200 font-bold' : 'bg-white/10 text-slate-400'}`}>
+                    {filters.showDistricts ? 'AÇIK' : 'KAPALI'}
+                  </span>
+                </button>
+                {filters.showDistricts && (
+                  <p className="px-2 text-[10px] leading-relaxed text-slate-400" role="status" aria-live="polite">
+                    {!provinceCountryName
+                      ? 'İlçe sınırları (ADM2) için önce bir ülke seçin.'
+                      : districtLayerStatus === 'loading'
+                        ? `${provinceCountryName}: ilçe sınırları indiriliyor…`
+                        : districtLayerStatus === 'available'
+                          ? `${provinceCountryName}: ${districtFeatureCount} ilçe/alt birim çiziliyor.`
+                          : `${provinceCountryName} için ADM2 ilçe verisi bulunamadı.`}
+                  </p>
+                )}
+              </>
+            )}
+
+            {onToggleDisputedAreas && (
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleDisputedAreas}
+                  aria-pressed={Boolean(filters.showDisputedAreas)}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left apple-interactive ${
+                    filters.showDisputedAreas
+                      ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                      : 'content-item-surface text-slate-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+                    <span className="text-xs font-medium text-slate-100">Tartışmalı &amp; Fiili Kontrol</span>
+                  </div>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${filters.showDisputedAreas ? 'bg-amber-400/30 text-amber-200 font-bold' : 'bg-white/10 text-slate-400'}`}>
+                    {filters.showDisputedAreas ? 'AÇIK' : 'KAPALI'}
+                  </span>
+                </button>
+                {filters.showDisputedAreas && (
+                  <p className="px-2 text-[10px] leading-relaxed text-slate-400" role="status" aria-live="polite">
+                    {disputedLayerStatus === 'loading'
+                      ? 'Natural Earth tartışmalı alanlar yükleniyor…'
+                      : disputedLayerStatus === 'available'
+                        ? `Natural Earth 10m: ${disputedAreaCount} tartışmalı/fiili kontrol alanı.`
+                        : 'Tartışmalı alanlar yüklenemedi.'}
+                  </p>
+                )}
+              </>
+            )}
 
             <button
               type="button"

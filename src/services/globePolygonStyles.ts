@@ -6,6 +6,8 @@ export interface PolygonStyleContext {
   hoveredCountryIso3: string | null;
   selectedProvinceId: string | null;
   hoveredProvinceId: string | null;
+  selectedDisputedAreaId?: string | null;
+  hoveredDisputedAreaId?: string | null;
   viewMode: GlobeViewMode;
   showCountryChoropleth: boolean;
   countryActivityCounts: Map<string, number>;
@@ -14,6 +16,8 @@ export interface PolygonStyleContext {
 
 type PolygonDatum = {
   isProvinceFeature?: boolean;
+  isDistrictFeature?: boolean;
+  isDisputedAreaFeature?: boolean;
   properties?: Record<string, unknown>;
   id?: string;
 };
@@ -28,6 +32,14 @@ function getCountryIso3(feat: PolygonDatum): string | undefined {
 
 export function getPolygonAltitude(d: object, ctx: PolygonStyleContext): number {
   const feat = d as PolygonDatum;
+  if (feat.isDisputedAreaFeature) {
+    if (ctx.selectedDisputedAreaId && feat.id === ctx.selectedDisputedAreaId) return 0.026;
+    if (ctx.hoveredDisputedAreaId && feat.id === ctx.hoveredDisputedAreaId) return 0.021;
+    return 0.015;
+  }
+  if (feat.isDistrictFeature) {
+    return 0.014;
+  }
   if (feat.isProvinceFeature) {
     const hcKey = getProvinceHcKey(feat);
     if (ctx.selectedProvinceId === hcKey) return 0.028;
@@ -42,6 +54,14 @@ export function getPolygonAltitude(d: object, ctx: PolygonStyleContext): number 
 
 export function getPolygonCapColor(d: object, ctx: PolygonStyleContext): string {
   const feat = d as PolygonDatum;
+  if (feat.isDisputedAreaFeature) {
+    if (ctx.selectedDisputedAreaId && feat.id === ctx.selectedDisputedAreaId) return 'rgba(245, 158, 11, 0.52)';
+    if (ctx.hoveredDisputedAreaId && feat.id === ctx.hoveredDisputedAreaId) return 'rgba(245, 158, 11, 0.40)';
+    return 'rgba(245, 158, 11, 0.28)';
+  }
+  if (feat.isDistrictFeature) {
+    return 'rgba(56, 189, 248, 0.06)';
+  }
   if (feat.isProvinceFeature) {
     const hcKey = getProvinceHcKey(feat);
     if (ctx.selectedProvinceId === hcKey) return 'rgba(10, 132, 255, 0.45)';
@@ -60,11 +80,20 @@ export function getPolygonCapColor(d: object, ctx: PolygonStyleContext): string 
 
 export function getPolygonSideColor(d: object): string {
   const feat = d as PolygonDatum;
+  if (feat.isDisputedAreaFeature) return 'rgba(245, 158, 11, 0.35)';
+  if (feat.isDistrictFeature) return 'rgba(56, 189, 248, 0.14)';
   return feat.isProvinceFeature ? 'rgba(100, 210, 255, 0.25)' : 'rgba(255, 255, 255, 0.12)';
 }
 
 export function getPolygonStrokeColor(d: object, ctx: PolygonStyleContext): string {
   const feat = d as PolygonDatum;
+  if (feat.isDisputedAreaFeature) {
+    if (ctx.selectedDisputedAreaId && feat.id === ctx.selectedDisputedAreaId) return '#fef08a';
+    return '#f59e0b';
+  }
+  if (feat.isDistrictFeature) {
+    return 'rgba(56, 189, 248, 0.55)';
+  }
   if (feat.isProvinceFeature) {
     const hcKey = getProvinceHcKey(feat);
     if (ctx.selectedProvinceId === hcKey) return '#93c5fd';

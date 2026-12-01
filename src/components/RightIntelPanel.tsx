@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bookmark, Globe, RefreshCw, Shield, X } from 'lucide-react';
 import type {
   CountryIntel,
+  DisputedAreaFeature,
   IntelEvent,
   ProvinceInfo,
   RegionInfo,
@@ -9,6 +10,7 @@ import type {
 } from '../types/intel';
 import { CountryEventsTab, CountryProvincesTab, CountryRegionsTab } from './intel/CountryListsTabs';
 import { CountryProfileTab } from './intel/CountryProfileTab';
+import { DisputedAreaDetailView } from './intel/DisputedAreaDetailView';
 import { EventDetailView } from './intel/EventDetailView';
 import { ChokepointDetailView, ProvinceDetailView } from './intel/GeoEntityDetailView';
 
@@ -18,6 +20,8 @@ interface RightIntelPanelProps {
   selectedProvince?: ProvinceInfo | null;
   selectedRegion?: RegionInfo | null;
   selectedChokepoint?: StrategicChokepoint | null;
+  selectedDisputedArea?: DisputedAreaFeature | null;
+  disputedAreaEvents?: IntelEvent[];
   countryEvents: IntelEvent[];
   countryMentionedEvents?: IntelEvent[];
   provinceLayerStatus?: 'idle' | 'loading' | 'available' | 'unavailable';
@@ -38,6 +42,8 @@ export const RightIntelPanel: React.FC<RightIntelPanelProps> = ({
   selectedProvince,
   selectedRegion,
   selectedChokepoint,
+  selectedDisputedArea,
+  disputedAreaEvents = [],
   countryEvents,
   countryMentionedEvents = [],
   provinceLayerStatus,
@@ -89,7 +95,7 @@ export const RightIntelPanel: React.FC<RightIntelPanelProps> = ({
     }
   }, [selectedCountry?.iso3, selectedRegion]);
 
-  if (!selectedCountry && !selectedEvent && !selectedProvince && !selectedChokepoint) {
+  if (!selectedCountry && !selectedEvent && !selectedProvince && !selectedChokepoint && !selectedDisputedArea) {
     return null;
   }
 
@@ -104,11 +110,13 @@ export const RightIntelPanel: React.FC<RightIntelPanelProps> = ({
           <span className="text-xs font-bold uppercase tracking-apple-tight text-white">
             {selectedEvent
               ? 'Olay İstihbarat Dosyası'
-              : selectedChokepoint
-                ? 'Stratejik Boğaz & Kanal Dosyası'
-                : selectedProvince
-                  ? 'İl / Şehir Detay Kartı'
-                  : 'Ülke İstihbarat Profili'}
+              : selectedDisputedArea
+                ? 'Tartışmalı / Fiili Kontrol Alanı'
+                : selectedChokepoint
+                  ? 'Stratejik Boğaz & Kanal Dosyası'
+                  : selectedProvince
+                    ? 'İl / Şehir Detay Kartı'
+                    : 'Ülke İstihbarat Profili'}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -166,15 +174,23 @@ export const RightIntelPanel: React.FC<RightIntelPanelProps> = ({
           />
         )}
 
-        {!selectedEvent && selectedChokepoint && (
+        {!selectedEvent && selectedDisputedArea && (
+          <DisputedAreaDetailView
+            area={selectedDisputedArea}
+            nearbyEvents={disputedAreaEvents}
+            onSelectEvent={onSelectEvent}
+          />
+        )}
+
+        {!selectedEvent && !selectedDisputedArea && selectedChokepoint && (
           <ChokepointDetailView chokepoint={selectedChokepoint} />
         )}
 
-        {!selectedEvent && !selectedChokepoint && selectedProvince && (
+        {!selectedEvent && !selectedDisputedArea && !selectedChokepoint && selectedProvince && (
           <ProvinceDetailView province={selectedProvince} />
         )}
 
-        {!selectedEvent && !selectedChokepoint && !selectedProvince && selectedCountry && (
+        {!selectedEvent && !selectedDisputedArea && !selectedChokepoint && !selectedProvince && selectedCountry && (
           <>
             <div className="flex items-center gap-3.5">
               {selectedCountry.flagUrl && flagErrorIso3 !== selectedCountry.iso3 ? (

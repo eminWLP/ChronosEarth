@@ -118,6 +118,40 @@ export interface ProvinceFeature {
   geometry: GeoPolygonGeometry;
 }
 
+export interface DistrictFeature {
+  type: 'Feature';
+  id: string;
+  isDistrictFeature: true;
+  properties: {
+    name: string;
+    countryIso3: string;
+    countryIso2: string;
+    type: string;
+    shapeId: string;
+    lat: number;
+    lng: number;
+  };
+  geometry: GeoPolygonGeometry;
+}
+
+export interface DisputedAreaFeature {
+  type: 'Feature';
+  id: string;
+  isDisputedAreaFeature: true;
+  properties: {
+    name: string;
+    nameTr: string;
+    administeringCountry: string;
+    adminIso3: string;
+    sovereign: string;
+    note: string;
+    type: string;
+    lat: number;
+    lng: number;
+  };
+  geometry: GeoPolygonGeometry;
+}
+
 export interface CountryFeature {
   type: 'Feature';
   id?: string | number;
@@ -195,6 +229,8 @@ export interface FilterState {
   timelineHours: number;
   searchQuery: string;
   showProvinces: boolean;
+  showDistricts?: boolean;
+  showDisputedAreas?: boolean;
   showChokepoints: boolean;
   showEventDensity: boolean;
   showCountryChoropleth?: boolean;

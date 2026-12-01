@@ -1,117 +1,20 @@
 import { TURKEY_PROVINCES } from '../data/provinces';
 import type { ProvinceFeature } from '../types/intel';
+import {
+  extractGeometryCenter,
+  isStrictWgs84Feature,
+  normalizeGeometryForGlobe,
+  toFiniteCoord,
+} from './geoWinding';
 import { fetchJsonWithTimeout } from './httpClient';
 import { idbGet, idbSet } from './idbCache';
+
+export { isStrictWgs84Feature };
 
 export const PROVINCE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const provinceGeoMemoryCache = new Map<string, ProvinceFeature[]>();
 const inFlightProvinceRequests = new Map<string, Promise<ProvinceFeature[]>>();
-
-// GeoJSON RFC 7946 standardına göre halka alanını hesaplar
-function signedRingArea(ring: number[][]): number {
-  let sum = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const p1 = ring[i];
-    const p2 = ring[i + 1];
-    if (p1 && p2 && p1.length >= 2 && p2.length >= 2) {
-      sum += (p2[0] - p1[0]) * (p2[1] + p1[1]);
-    }
-  }
-  return sum;
-}
-
-// ThreeGlobe / d3-geo küresel poligonlarında ters harita sarılmasını önlemek için dış halka CW, delikler CCW yönlendirilir
-function rewindRing(ring: number[][], shouldBeCCW: boolean): number[][] {
-  const isCCW = signedRingArea(ring) < 0;
-  if (isCCW !== shouldBeCCW) {
-    return ring.slice().reverse();
-  }
-  return ring;
-}
-
-function normalizeGeometry(geom: any): any {
-  if (!geom || !geom.type || !geom.coordinates) return geom;
-  if (geom.type === 'Polygon') {
-    return {
-      type: 'Polygon',
-      coordinates: geom.coordinates.map((ring: number[][], idx: number) =>
-        rewindRing(ring, idx !== 0)
-      ),
-    };
-  }
-  if (geom.type === 'MultiPolygon') {
-    return {
-      type: 'MultiPolygon',
-      coordinates: geom.coordinates.map((poly: number[][][]) =>
-        poly.map((ring: number[][], idx: number) => rewindRing(ring, idx !== 0))
-      ),
-    };
-  }
-  return geom;
-}
-
-// Koordinatların kesinlikle WGS84 coğrafi derece (-180..180, -90..90) olduğunu doğrular
-export function isStrictWgs84Feature(feature: any): boolean {
-  if (!feature || !feature.geometry || !feature.geometry.coordinates) return false;
-  let allValid = true;
-  let pointCount = 0;
-
-  function walk(arr: any) {
-    if (!allValid) return;
-    if (Array.isArray(arr) && arr.length >= 2 && typeof arr[0] === 'number' && typeof arr[1] === 'number') {
-      pointCount++;
-      const lng = arr[0];
-      const lat = arr[1];
-      if (Math.abs(lng) > 180 || Math.abs(lat) > 90 || Number.isNaN(lng) || Number.isNaN(lat)) {
-        allValid = false;
-      }
-    } else if (Array.isArray(arr)) {
-      for (const item of arr) walk(item);
-    }
-  }
-
-  walk(feature.geometry.coordinates);
-  return allValid && pointCount > 3;
-}
-
-function extractGeometryCenter(geometry: any): { lat: number; lng: number } | null {
-  if (!geometry?.coordinates) return null;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLng = Infinity;
-  let maxLng = -Infinity;
-  let count = 0;
-
-  function walk(arr: any) {
-    if (Array.isArray(arr) && arr.length >= 2 && typeof arr[0] === 'number' && typeof arr[1] === 'number') {
-      const lng = arr[0];
-      const lat = arr[1];
-      if (Number.isFinite(lng) && Number.isFinite(lat)) {
-        minLng = Math.min(minLng, lng);
-        maxLng = Math.max(maxLng, lng);
-        minLat = Math.min(minLat, lat);
-        maxLat = Math.max(maxLat, lat);
-        count++;
-      }
-    } else if (Array.isArray(arr)) {
-      for (const item of arr) walk(item);
-    }
-  }
-
-  walk(geometry.coordinates);
-  if (count === 0) return null;
-  return {
-    lat: (minLat + maxLat) / 2,
-    lng: (minLng + maxLng) / 2,
-  };
-}
-
-function toFiniteCoord(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
-}
 
 async function loadProvinceFeatures(
   code: string,
@@ -184,7 +87,7 @@ async function loadProvinceFeatures(
     const provName = p.shapeName || p.name || p.NAME || `Bölge ${idx + 1}`;
     const trMeta = (code === 'tr' || code3 === 'TUR') ? trMetaByName.get(provName.toLowerCase()) : null;
     const center = extractGeometryCenter(f.geometry);
-    const normalizedGeom = normalizeGeometry(f.geometry);
+    const normalizedGeom = normalizeGeometryForGlobe(f.geometry);
     const lat = toFiniteCoord(p.latitude) ?? trMeta?.lat ?? center?.lat ?? 0;
     const lng = toFiniteCoord(p.longitude) ?? trMeta?.lng ?? center?.lng ?? 0;
 

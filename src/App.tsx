@@ -69,6 +69,8 @@ const INITIAL_FILTERS: FilterState = {
   timelineHours: 24,
   searchQuery: '',
   showProvinces: true,
+  showDistricts: false,
+  showDisputedAreas: false,
   showChokepoints: true,
   showEventDensity: false,
   showCountryChoropleth: false,
@@ -114,8 +116,13 @@ export const App: React.FC = () => {
     selectedProvince,
     selectedRegion,
     selectedChokepoint,
+    selectedDisputedArea,
     provinceFeatures,
     provinceLayerStatus,
+    districtFeatures,
+    districtLayerStatus,
+    disputedAreas,
+    disputedLayerStatus,
     focusTarget,
     clearSelections,
     handleSelectCountry,
@@ -123,10 +130,14 @@ export const App: React.FC = () => {
     handleSelectRegion,
     handleSelectProvince,
     handleSelectChokepoint,
+    handleSelectDisputedArea,
     handleSelectSearchResult,
     handleResetView,
     refreshCountryProvinces,
-  } = useGlobeSelection(countriesList, setAutoRotate);
+  } = useGlobeSelection(countriesList, setAutoRotate, {
+    showDistricts: Boolean(filters.showDistricts),
+    showDisputedAreas: Boolean(filters.showDisputedAreas),
+  });
 
   const {
     watchlist,
@@ -195,6 +206,17 @@ export const App: React.FC = () => {
     return findCountryMentionedNews(filteredEvents, selectedCountry);
   }, [filteredEvents, selectedCountry]);
 
+  const disputedAreaEvents = useMemo(() => {
+    if (!selectedDisputedArea) return [];
+    const { lat, lng } = selectedDisputedArea.properties;
+    return filteredEvents.filter((ev) => {
+      if (ev.lat === null || ev.lng === null) return false;
+      const dLat = (ev.lat - lat) * 111;
+      const dLng = (ev.lng - lng) * 111 * Math.cos((lat * Math.PI) / 180);
+      return Math.hypot(dLat, dLng) <= 280;
+    });
+  }, [filteredEvents, selectedDisputedArea]);
+
   const selectedCountryWithLiveRegions = useMemo(() => {
     if (!selectedCountry) return null;
     const matchingFeatures = provinceFeatures.filter(
@@ -220,7 +242,9 @@ export const App: React.FC = () => {
     feedOpen,
     helpOpen,
     handleResetView,
-    hasSelection: Boolean(selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint),
+    hasSelection: Boolean(
+      selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint || selectedDisputedArea
+    ),
     sourcePanelOpen,
     zoomGlobeIn,
     zoomGlobeOut,
@@ -230,7 +254,9 @@ export const App: React.FC = () => {
     feedOpen,
     helpOpen,
     handleResetView,
-    hasSelection: Boolean(selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint),
+    hasSelection: Boolean(
+      selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint || selectedDisputedArea
+    ),
     sourcePanelOpen,
     zoomGlobeIn,
     zoomGlobeOut,
@@ -304,7 +330,7 @@ export const App: React.FC = () => {
   }, []);
 
   const hasDetailSelection = Boolean(
-    selectedCountryWithLiveRegions || selectedEvent || selectedProvince || selectedChokepoint
+    selectedCountryWithLiveRegions || selectedEvent || selectedProvince || selectedChokepoint || selectedDisputedArea
   );
 
   return (
@@ -316,6 +342,10 @@ export const App: React.FC = () => {
               countries={countryFeatures}
               provinceFeatures={provinceFeatures}
               showProvinces={filters.showProvinces}
+              districtFeatures={districtFeatures}
+              showDistricts={Boolean(filters.showDistricts)}
+              disputedAreas={disputedAreas}
+              showDisputedAreas={Boolean(filters.showDisputedAreas)}
               events={filteredEvents}
               viewMode={viewMode}
               autoRotate={autoRotate}
@@ -325,11 +355,13 @@ export const App: React.FC = () => {
               selectedCountry={selectedCountryWithLiveRegions}
               selectedEvent={selectedEvent}
               selectedChokepoint={selectedChokepoint}
+              selectedDisputedArea={selectedDisputedArea}
               focusTarget={focusTarget}
               onSelectCountry={handleSelectCountry}
               onSelectEvent={handleSelectEvent}
               onSelectRegion={handleSelectRegion}
               onSelectChokepoint={handleSelectChokepoint}
+              onSelectDisputedArea={handleSelectDisputedArea}
               onRegisterGlobeActions={registerGlobeActions}
             />
           </Suspense>
@@ -386,6 +418,10 @@ export const App: React.FC = () => {
           provinceCountryName={selectedCountry?.nameTr || null}
           provinceLayerStatus={provinceLayerStatus}
           provinceFeatureCount={provinceFeatures.length}
+          districtLayerStatus={districtLayerStatus}
+          districtFeatureCount={districtFeatures.length}
+          disputedLayerStatus={disputedLayerStatus}
+          disputedAreaCount={disputedAreas.length}
           onToggleSource={(source) =>
             setFilters((prev) => ({
               ...prev,
@@ -411,6 +447,12 @@ export const App: React.FC = () => {
           onToggleProvinces={() =>
             setFilters((prev) => ({ ...prev, showProvinces: !prev.showProvinces }))
           }
+          onToggleDistricts={() =>
+            setFilters((prev) => ({ ...prev, showDistricts: !prev.showDistricts }))
+          }
+          onToggleDisputedAreas={() =>
+            setFilters((prev) => ({ ...prev, showDisputedAreas: !prev.showDisputedAreas }))
+          }
           onToggleChokepoints={() =>
             setFilters((prev) => ({ ...prev, showChokepoints: !prev.showChokepoints }))
           }
@@ -429,6 +471,8 @@ export const App: React.FC = () => {
             selectedProvince={selectedProvince}
             selectedRegion={selectedRegion}
             selectedChokepoint={selectedChokepoint}
+            selectedDisputedArea={selectedDisputedArea}
+            disputedAreaEvents={disputedAreaEvents}
             countryEvents={countryEvents}
             countryMentionedEvents={countryMentionedEvents}
             provinceLayerStatus={provinceLayerStatus}

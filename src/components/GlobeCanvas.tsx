@@ -22,6 +22,8 @@ import { GlobeTelemetryPill } from './globe/GlobeTelemetryPill';
 import type {
   CountryFeature,
   CountryIntel,
+  DisputedAreaFeature,
+  DistrictFeature,
   GlobeViewMode,
   IntelEvent,
   ProvinceFeature,
@@ -34,6 +36,10 @@ interface GlobeCanvasProps {
   countries: CountryFeature[];
   provinceFeatures: ProvinceFeature[];
   showProvinces: boolean;
+  districtFeatures?: DistrictFeature[];
+  showDistricts?: boolean;
+  disputedAreas?: DisputedAreaFeature[];
+  showDisputedAreas?: boolean;
   events: IntelEvent[];
   viewMode: GlobeViewMode;
   autoRotate: boolean;
@@ -42,6 +48,7 @@ interface GlobeCanvasProps {
   selectedProvince?: ProvinceInfo | null;
   selectedRegion?: RegionInfo | null;
   selectedChokepoint?: StrategicChokepoint | null;
+  selectedDisputedArea?: DisputedAreaFeature | null;
   showChokepoints?: boolean;
   showEventDensity: boolean;
   showCountryChoropleth?: boolean;
@@ -52,6 +59,7 @@ interface GlobeCanvasProps {
   onSelectProvince?: (province: ProvinceInfo) => void;
   onSelectRegion?: (region: RegionInfo) => void;
   onSelectChokepoint?: (chokepoint: StrategicChokepoint) => void;
+  onSelectDisputedArea?: (area: DisputedAreaFeature) => void;
 }
 
 type GlobeInstanceType = InstanceType<typeof Globe>;
@@ -65,6 +73,10 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   countries,
   provinceFeatures,
   showProvinces,
+  districtFeatures = [],
+  showDistricts = false,
+  disputedAreas = [],
+  showDisputedAreas = false,
   events,
   viewMode,
   autoRotate,
@@ -73,6 +85,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   selectedProvince,
   selectedRegion,
   selectedChokepoint,
+  selectedDisputedArea,
   showChokepoints = true,
   showEventDensity,
   showCountryChoropleth = false,
@@ -83,6 +96,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   onSelectProvince,
   onSelectRegion,
   onSelectChokepoint,
+  onSelectDisputedArea,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const globeRef = useRef<GlobeInstanceType | null>(null);
@@ -92,6 +106,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   const detailLevelRef = useRef<0 | 1 | 2>(2);
   const [hoveredCountryIso3, setHoveredCountryIso3] = useState<string | null>(null);
   const [hoveredProvinceId, setHoveredProvinceId] = useState<string | null>(null);
+  const [hoveredDisputedAreaId, setHoveredDisputedAreaId] = useState<string | null>(null);
   const [isLowMotion, setIsLowMotion] = useState(false);
   const [detailLevel, setDetailLevel] = useState<0 | 1 | 2>(2);
   const clusteredEvents = useGlobeClusterWorker(events, detailLevel, selectedEvent?.id || null);
@@ -107,6 +122,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   const onSelectProvinceRef = useRef(onSelectProvince);
   const onSelectRegionRef = useRef(onSelectRegion);
   const onSelectChokepointRef = useRef(onSelectChokepoint);
+  const onSelectDisputedAreaRef = useRef(onSelectDisputedArea);
   const onRegisterGlobeActionsRef = useRef(onRegisterGlobeActions);
   const selectedCountryRef = useRef(selectedCountry);
   const selectedEventRef = useRef(selectedEvent);
@@ -123,6 +139,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   onSelectProvinceRef.current = onSelectProvince;
   onSelectRegionRef.current = onSelectRegion;
   onSelectChokepointRef.current = onSelectChokepoint;
+  onSelectDisputedAreaRef.current = onSelectDisputedArea;
   onRegisterGlobeActionsRef.current = onRegisterGlobeActions;
   selectedCountryRef.current = selectedCountry;
   selectedEventRef.current = selectedEvent;
@@ -134,8 +151,27 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   autoRotateRef.current = autoRotate;
 
   const renderedPolygons = useMemo(
-    () => getGlobePolygonFeatures(countries, provinceFeatures, showProvinces, selectedCountry?.iso3 || null),
-    [countries, provinceFeatures, showProvinces, selectedCountry?.iso3],
+    () =>
+      getGlobePolygonFeatures(
+        countries,
+        provinceFeatures,
+        showProvinces,
+        selectedCountry?.iso3 || null,
+        districtFeatures,
+        showDistricts,
+        disputedAreas,
+        showDisputedAreas,
+      ),
+    [
+      countries,
+      provinceFeatures,
+      showProvinces,
+      selectedCountry?.iso3,
+      districtFeatures,
+      showDistricts,
+      disputedAreas,
+      showDisputedAreas,
+    ],
   );
 
   const overlayItems = useMemo<GlobeOverlayItem[]>(() => {
@@ -146,7 +182,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
       selectedChokepoint?.id || null,
     );
 
-    if (!selectedCountry) {
+    if (!selectedCountry || detailLevel > 1) {
       return [...eventItems, ...chokepointItems];
     }
 
@@ -161,7 +197,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     }));
 
     return [...eventItems, ...chokepointItems, ...regionItems];
-  }, [clusteredEvents, selectedCountry, showChokepoints, selectedChokepoint?.id, selectedRegion?.id]);
+  }, [clusteredEvents, selectedCountry, detailLevel, showChokepoints, selectedChokepoint?.id, selectedRegion?.id]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -281,11 +317,25 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     globe
       .polygonLabel((d: object) => buildPolygonTooltipHtml(d, selectedCountryRef.current?.nameTr))
       .onPolygonHover((hoverD: object | null) => {
-        const feat = hoverD as (CountryFeature & { isProvinceFeature?: boolean }) | null;
-        if (feat?.isProvinceFeature) {
+        const feat = hoverD as (CountryFeature & {
+          isProvinceFeature?: boolean;
+          isDistrictFeature?: boolean;
+          isDisputedAreaFeature?: boolean;
+        }) | null;
+        if (feat?.isDisputedAreaFeature) {
+          setHoveredDisputedAreaId(String(feat.id || ''));
+          setHoveredProvinceId(null);
+          setHoveredCountryIso3(null);
+        } else if (feat?.isProvinceFeature) {
+          setHoveredDisputedAreaId(null);
           setHoveredProvinceId(String(feat.id || ''));
           setHoveredCountryIso3(null);
+        } else if (feat?.isDistrictFeature) {
+          setHoveredDisputedAreaId(null);
+          setHoveredProvinceId(null);
+          setHoveredCountryIso3(null);
         } else {
+          setHoveredDisputedAreaId(null);
           setHoveredProvinceId(null);
           setHoveredCountryIso3(feat?.properties?.iso3 || null);
         }
@@ -294,8 +344,18 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
         }
       })
       .onPolygonClick((clickedD: object) => {
-        const feat = clickedD as (CountryFeature & { isProvinceFeature?: boolean; properties?: Record<string, unknown> });
-        if (feat?.isProvinceFeature) {
+        const feat = clickedD as (CountryFeature & {
+          isProvinceFeature?: boolean;
+          isDistrictFeature?: boolean;
+          isDisputedAreaFeature?: boolean;
+          properties?: Record<string, unknown>;
+        });
+        if (feat?.isDisputedAreaFeature) {
+          onSelectDisputedAreaRef.current?.(feat as unknown as DisputedAreaFeature);
+        } else if (feat?.isDistrictFeature) {
+          const dist = feat.properties as unknown as DistrictFeature['properties'];
+          globe.pointOfView({ lat: dist.lat, lng: dist.lng, altitude: 0.55 }, 650);
+        } else if (feat?.isProvinceFeature) {
           const prov = feat.properties as unknown as ProvinceFeature['properties'];
           if (onSelectProvinceRef.current) {
             onSelectProvinceRef.current({
@@ -469,6 +529,8 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
       hoveredCountryIso3,
       selectedProvinceId: selectedProvince?.id || null,
       hoveredProvinceId,
+      selectedDisputedAreaId: selectedDisputedArea?.id || null,
+      hoveredDisputedAreaId,
       viewMode,
       showCountryChoropleth,
       countryActivityCounts,
@@ -483,8 +545,10 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   }, [
     selectedCountry,
     selectedProvince,
+    selectedDisputedArea,
     hoveredCountryIso3,
     hoveredProvinceId,
+    hoveredDisputedAreaId,
     viewMode,
     showCountryChoropleth,
     countryActivityCounts,
