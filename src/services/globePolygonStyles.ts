@@ -33,9 +33,9 @@ function getCountryIso3(feat: PolygonDatum): string | undefined {
 export function getPolygonAltitude(d: object, ctx: PolygonStyleContext): number {
   const feat = d as PolygonDatum;
   if (feat.isDisputedAreaFeature) {
-    if (ctx.selectedDisputedAreaId && feat.id === ctx.selectedDisputedAreaId) return 0.026;
-    if (ctx.hoveredDisputedAreaId && feat.id === ctx.hoveredDisputedAreaId) return 0.021;
-    return 0.015;
+    if (ctx.selectedDisputedAreaId && feat.id === ctx.selectedDisputedAreaId) return 0.030;
+    if (ctx.hoveredDisputedAreaId && feat.id === ctx.hoveredDisputedAreaId) return 0.026;
+    return 0.022;
   }
   if (feat.isDistrictFeature) {
     return 0.014;

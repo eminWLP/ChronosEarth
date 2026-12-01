@@ -165,8 +165,8 @@ describe('App integration', () => {
       expect(screen.getByText('Ülke İstihbarat Profili')).toBeInTheDocument();
     });
 
-    // Aramayı temizle ve önem filtresini Tümü'ne döndür (test içi önceki filtre/arama sızıntısını temizle)
-    fireEvent.click(screen.getByLabelText('Aramayı temizle'));
+    // Seçim sonrası arama kutusu otomatik temizlenir; önem filtresini Tümü'ne döndür
+    expect((searchInput as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     await waitFor(() => {
       expect(screen.getByText('2 olay gösteriliyor')).toBeInTheDocument();

@@ -28,21 +28,19 @@ async function fetchProvinceFeaturesFromSources(
   code: string,
   code3: string,
   iso3: string,
-  forceRefresh: boolean
 ): Promise<ProvinceFeature[]> {
   let rawData: RawProvinceCollection | null = null;
 
-  const shouldPreferRemoteFirst = forceRefresh || (code !== 'tr' && code3 !== 'TUR');
-  if (shouldPreferRemoteFirst && code3) {
+  if (code3) {
     try {
       const directUrl = `https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/${code3}/ADM1/geoBoundaries-${code3}-ADM1_simplified.geojson`;
-      rawData = await fetchJsonWithTimeout<RawProvinceCollection>(directUrl, 7000);
+      rawData = await fetchJsonWithTimeout<RawProvinceCollection>(directUrl, 12000);
     } catch {
       try {
         const metaUrl = `https://www.geoboundaries.org/api/current/gbOpen/${code3}/ADM1/`;
-        const meta = await fetchJsonWithTimeout<{ simplifiedGeometryGeoJSON?: string }>(metaUrl, 4000);
+        const meta = await fetchJsonWithTimeout<{ simplifiedGeometryGeoJSON?: string }>(metaUrl, 6000);
         if (meta?.simplifiedGeometryGeoJSON) {
-          rawData = await fetchJsonWithTimeout<RawProvinceCollection>(meta.simplifiedGeometryGeoJSON, 7000);
+          rawData = await fetchJsonWithTimeout<RawProvinceCollection>(meta.simplifiedGeometryGeoJSON, 12000);
         }
       } catch (err) {
         console.debug('geoBoundaries il sınırları alınamadı:', code3, err);
@@ -115,6 +113,6 @@ export async function fetchCountryProvincesGeo(
     ttlMs: PROVINCE_CACHE_TTL_MS,
     forceRefresh,
     validateItem: isStrictWgs84Feature,
-    fetchItems: () => fetchProvinceFeaturesFromSources(code, code3, iso3, forceRefresh),
+    fetchItems: () => fetchProvinceFeaturesFromSources(code, code3, iso3),
   });
 }

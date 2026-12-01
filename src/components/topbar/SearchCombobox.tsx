@@ -70,6 +70,7 @@ export const SearchCombobox: React.FC<SearchComboboxProps> = ({
     } else if (e.key === 'Enter' && highlightedIndex >= 0 && searchResults[highlightedIndex]) {
       e.preventDefault();
       onSelectSearchResult(searchResults[highlightedIndex]);
+      onSearchChange('');
       setDropdownOpen(false);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -144,6 +145,7 @@ export const SearchCombobox: React.FC<SearchComboboxProps> = ({
                   onMouseEnter={() => setHighlightedIndex(idx)}
                   onClick={() => {
                     onSelectSearchResult(item);
+                    onSearchChange('');
                     setDropdownOpen(false);
                   }}
                   className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left apple-interactive ${

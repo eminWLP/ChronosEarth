@@ -30,13 +30,13 @@ async function fetchDistrictFeaturesFromSources(
   if (code3) {
     try {
       const directUrl = `https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/${code3}/ADM2/geoBoundaries-${code3}-ADM2_simplified.geojson`;
-      rawData = await fetchJsonWithTimeout<RawGeoCollection>(directUrl, 9000);
+      rawData = await fetchJsonWithTimeout<RawGeoCollection>(directUrl, 20000);
     } catch {
       try {
         const metaUrl = `https://www.geoboundaries.org/api/current/gbOpen/${code3}/ADM2/`;
-        const meta = await fetchJsonWithTimeout<{ simplifiedGeometryGeoJSON?: string }>(metaUrl, 5000);
+        const meta = await fetchJsonWithTimeout<{ simplifiedGeometryGeoJSON?: string }>(metaUrl, 8000);
         if (meta?.simplifiedGeometryGeoJSON) {
-          rawData = await fetchJsonWithTimeout<RawGeoCollection>(meta.simplifiedGeometryGeoJSON, 9000);
+          rawData = await fetchJsonWithTimeout<RawGeoCollection>(meta.simplifiedGeometryGeoJSON, 20000);
         }
       } catch (err) {
         console.debug('geoBoundaries ilçe (ADM2) sınırları alınamadı:', code3, err);

@@ -613,7 +613,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   }, [focusTarget]);
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950">
+    <div className="absolute inset-0 z-0 isolate w-full h-full overflow-hidden bg-slate-950">
       <div
         ref={containerRef}
         role="region"

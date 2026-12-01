@@ -349,7 +349,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <div className="pointer-events-none flex min-h-0 flex-1 items-start justify-between gap-2 overflow-hidden pb-2">
+      <div className="pointer-events-none flex min-h-0 flex-1 items-start justify-between gap-2 overflow-hidden pb-3">
         <PanelErrorBoundary label="Sol katman paneli">
           <LeftFilterPanel
             filters={filters}
