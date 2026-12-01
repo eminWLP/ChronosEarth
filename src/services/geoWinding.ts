@@ -74,8 +74,8 @@ export function extractGeometryCenter(geometry: unknown): { lat: number; lng: nu
   if (!geom?.coordinates) return null;
   let minLat = Infinity;
   let maxLat = -Infinity;
-  let minLng = Infinity;
-  let maxLng = -Infinity;
+  let sumSinLng = 0;
+  let sumCosLng = 0;
   let count = 0;
 
   function walk(arr: unknown) {
@@ -83,8 +83,9 @@ export function extractGeometryCenter(geometry: unknown): { lat: number; lng: nu
       const lng = arr[0];
       const lat = arr[1];
       if (Number.isFinite(lng) && Number.isFinite(lat)) {
-        minLng = Math.min(minLng, lng);
-        maxLng = Math.max(maxLng, lng);
+        const rad = (lng * Math.PI) / 180;
+        sumSinLng += Math.sin(rad);
+        sumCosLng += Math.cos(rad);
         minLat = Math.min(minLat, lat);
         maxLat = Math.max(maxLat, lat);
         count++;
@@ -96,9 +97,10 @@ export function extractGeometryCenter(geometry: unknown): { lat: number; lng: nu
 
   walk(geom.coordinates);
   if (count === 0) return null;
+  const meanLng = (Math.atan2(sumSinLng / count, sumCosLng / count) * 180) / Math.PI;
   return {
     lat: (minLat + maxLat) / 2,
-    lng: (minLng + maxLng) / 2,
+    lng: Number.isFinite(meanLng) ? meanLng : 0,
   };
 }
 

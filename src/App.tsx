@@ -2,11 +2,13 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { GlobalFeedPanel } from './components/GlobalFeedPanel';
 import { GlobeErrorBoundary } from './components/GlobeErrorBoundary';
 import { LeftFilterPanel } from './components/LeftFilterPanel';
+import { PanelErrorBoundary } from './components/PanelErrorBoundary';
 import { RightIntelPanel } from './components/RightIntelPanel';
 import { ShortcutsHelpModal } from './components/ShortcutsHelpModal';
 import { TimelineBar } from './components/TimelineBar';
 import { TopBar } from './components/TopBar';
 import { useGlobeSelection } from './hooks/useGlobeSelection';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useWatchlist } from './hooks/useWatchlist';
 import { useWorldIntelData } from './hooks/useWorldIntelData';
 import { filterEvents, findCountryMentionedNews, searchAll, updateRegionsWithLiveEvents } from './services/dataService';
@@ -237,7 +239,7 @@ export const App: React.FC = () => {
     };
   }, [selectedCountry, provinceFeatures, filteredEvents]);
 
-  const keyStateRef = useRef({
+  useKeyboardShortcuts({
     clearSelections,
     feedOpen,
     helpOpen,
@@ -248,76 +250,12 @@ export const App: React.FC = () => {
     sourcePanelOpen,
     zoomGlobeIn,
     zoomGlobeOut,
+    searchInputRef,
+    setHelpOpen,
+    setFeedOpen,
+    setSourcePanelOpen,
+    setAutoRotate,
   });
-  keyStateRef.current = {
-    clearSelections,
-    feedOpen,
-    helpOpen,
-    handleResetView,
-    hasSelection: Boolean(
-      selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint || selectedDisputedArea
-    ),
-    sourcePanelOpen,
-    zoomGlobeIn,
-    zoomGlobeOut,
-  };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable;
-      const current = keyStateRef.current;
-
-      if (e.key === '?' && !isInput) {
-        e.preventDefault();
-        setHelpOpen((prev) => !prev);
-      } else if (e.key === '/' && !isInput) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      } else if ((e.key === 'a' || e.key === 'A') && !isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        current.clearSelections();
-        setFeedOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        if (current.helpOpen) {
-          setHelpOpen(false);
-          return;
-        }
-        if (isInput && target) {
-          target.blur();
-          return;
-        }
-        if (current.sourcePanelOpen) {
-          setSourcePanelOpen(false);
-          return;
-        }
-        if (current.hasSelection) {
-          current.clearSelections();
-          return;
-        }
-        if (current.feedOpen) {
-          setFeedOpen(false);
-          return;
-        }
-        current.handleResetView();
-      } else if (e.code === 'Space' && !isInput) {
-        e.preventDefault();
-        setAutoRotate((prev) => !prev);
-      } else if ((e.key === '+' || e.key === '=') && !isInput) {
-        e.preventDefault();
-        current.zoomGlobeIn();
-      } else if (e.key === '-' && !isInput) {
-        e.preventDefault();
-        current.zoomGlobeOut();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const handleSelectTimeRange = useCallback((range: TimeRangeOption) => {
     const hoursMap: Record<TimeRangeOption, number> = { '24h': 24, '3d': 72, '7d': 168 };
@@ -370,38 +308,40 @@ export const App: React.FC = () => {
         <GlobePlaceholder />
       )}
 
-      <TopBar
-        totalActiveEvents={filteredEvents.length}
-        lastUpdated={lastLiveCheckAt}
-        timeRange={filters.timeRange}
-        viewMode={viewMode}
-        autoRotate={autoRotate}
-        isRefreshing={isRefreshing}
-        loadedFromCache={loadedFromCache}
-        sourceHealth={sourceHealth}
-        sourcePanelOpen={sourcePanelOpen}
-        onToggleSourcePanel={() => setSourcePanelOpen((prev) => !prev)}
-        onCloseSourcePanel={() => setSourcePanelOpen(false)}
-        feedOpen={feedOpen}
-        onToggleFeed={() => {
-          clearSelections();
-          setFeedOpen((prev) => !prev);
-        }}
-        searchQuery={filters.searchQuery}
-        searchResults={searchResults}
-        searchInputRef={searchInputRef}
-        onSearchChange={(q) => setFilters((prev) => ({ ...prev, searchQuery: q }))}
-        onSelectSearchResult={handleSelectSearchResult}
-        onToggleViewMode={() =>
-          setViewMode((prev) => (prev === 'satellite' ? 'tactical' : 'satellite'))
-        }
-        onToggleAutoRotate={() => setAutoRotate((prev) => !prev)}
-        onZoomInGlobe={zoomGlobeIn}
-        onZoomOutGlobe={zoomGlobeOut}
-        onResetView={handleResetView}
-        onRefreshLive={handleRefreshLive}
-        onOpenHelp={() => setHelpOpen(true)}
-      />
+      <PanelErrorBoundary label="Üst araç çubuğu">
+        <TopBar
+          totalActiveEvents={filteredEvents.length}
+          lastUpdated={lastLiveCheckAt}
+          timeRange={filters.timeRange}
+          viewMode={viewMode}
+          autoRotate={autoRotate}
+          isRefreshing={isRefreshing}
+          loadedFromCache={loadedFromCache}
+          sourceHealth={sourceHealth}
+          sourcePanelOpen={sourcePanelOpen}
+          onToggleSourcePanel={() => setSourcePanelOpen((prev) => !prev)}
+          onCloseSourcePanel={() => setSourcePanelOpen(false)}
+          feedOpen={feedOpen}
+          onToggleFeed={() => {
+            clearSelections();
+            setFeedOpen((prev) => !prev);
+          }}
+          searchQuery={filters.searchQuery}
+          searchResults={searchResults}
+          searchInputRef={searchInputRef}
+          onSearchChange={(q) => setFilters((prev) => ({ ...prev, searchQuery: q }))}
+          onSelectSearchResult={handleSelectSearchResult}
+          onToggleViewMode={() =>
+            setViewMode((prev) => (prev === 'satellite' ? 'tactical' : 'satellite'))
+          }
+          onToggleAutoRotate={() => setAutoRotate((prev) => !prev)}
+          onZoomInGlobe={zoomGlobeIn}
+          onZoomOutGlobe={zoomGlobeOut}
+          onResetView={handleResetView}
+          onRefreshLive={handleRefreshLive}
+          onOpenHelp={() => setHelpOpen(true)}
+        />
+      </PanelErrorBoundary>
 
       {statusBanner && (
         <div role="status" className="pointer-events-none mx-auto mt-2 z-30 w-fit max-w-[calc(100vw-28px)] rounded-full border border-white/25 bg-black/75 px-5 py-2 text-xs font-semibold text-white shadow-liquid-glass backdrop-blur-xl">
@@ -410,106 +350,114 @@ export const App: React.FC = () => {
       )}
 
       <div className="pointer-events-none flex min-h-0 flex-1 items-start justify-between gap-2 overflow-hidden pb-2">
-        <LeftFilterPanel
-          filters={filters}
-          categoryCounts={categoryCounts}
-          sourceCounts={sourceCounts}
-          densityEventCount={densityEventCount}
-          provinceCountryName={selectedCountry?.nameTr || null}
-          provinceLayerStatus={provinceLayerStatus}
-          provinceFeatureCount={provinceFeatures.length}
-          districtLayerStatus={districtLayerStatus}
-          districtFeatureCount={districtFeatures.length}
-          disputedLayerStatus={disputedLayerStatus}
-          disputedAreaCount={disputedAreas.length}
-          onToggleSource={(source) =>
-            setFilters((prev) => ({
-              ...prev,
-              sources: { ...prev.sources, [source]: !prev.sources[source] },
-            }))
-          }
-          onEnableAllCategories={() =>
-            setFilters((prev) => ({ ...prev, categories: { ...INITIAL_FILTERS.categories } }))
-          }
-          onEnableAllSources={() =>
-            setFilters((prev) => ({ ...prev, sources: { ...INITIAL_FILTERS.sources } }))
-          }
-          onToggleCategory={(cat) =>
-            setFilters((prev) => ({
-              ...prev,
-              categories: { ...prev.categories, [cat]: !prev.categories[cat] },
-            }))
-          }
-          onChangeSeverity={(minSeverity) => setFilters((prev) => ({ ...prev, minSeverity }))}
-          onChangeSourceScore={(sourceScoreFilter: SourceScoreTier) =>
-            setFilters((prev) => ({ ...prev, sourceScoreFilter }))
-          }
-          onToggleProvinces={() =>
-            setFilters((prev) => ({ ...prev, showProvinces: !prev.showProvinces }))
-          }
-          onToggleDistricts={() =>
-            setFilters((prev) => ({ ...prev, showDistricts: !prev.showDistricts }))
-          }
-          onToggleDisputedAreas={() =>
-            setFilters((prev) => ({ ...prev, showDisputedAreas: !prev.showDisputedAreas }))
-          }
-          onToggleChokepoints={() =>
-            setFilters((prev) => ({ ...prev, showChokepoints: !prev.showChokepoints }))
-          }
-          onToggleEventDensity={() =>
-            setFilters((prev) => ({ ...prev, showEventDensity: !prev.showEventDensity }))
-          }
-          onToggleCountryChoropleth={() =>
-            setFilters((prev) => ({ ...prev, showCountryChoropleth: !prev.showCountryChoropleth }))
-          }
-        />
+        <PanelErrorBoundary label="Sol katman paneli">
+          <LeftFilterPanel
+            filters={filters}
+            categoryCounts={categoryCounts}
+            sourceCounts={sourceCounts}
+            densityEventCount={densityEventCount}
+            provinceCountryName={selectedCountry?.nameTr || null}
+            provinceLayerStatus={provinceLayerStatus}
+            provinceFeatureCount={provinceFeatures.length}
+            districtLayerStatus={districtLayerStatus}
+            districtFeatureCount={districtFeatures.length}
+            disputedLayerStatus={disputedLayerStatus}
+            disputedAreaCount={disputedAreas.length}
+            onToggleSource={(source) =>
+              setFilters((prev) => ({
+                ...prev,
+                sources: { ...prev.sources, [source]: !prev.sources[source] },
+              }))
+            }
+            onEnableAllCategories={() =>
+              setFilters((prev) => ({ ...prev, categories: { ...INITIAL_FILTERS.categories } }))
+            }
+            onEnableAllSources={() =>
+              setFilters((prev) => ({ ...prev, sources: { ...INITIAL_FILTERS.sources } }))
+            }
+            onToggleCategory={(cat) =>
+              setFilters((prev) => ({
+                ...prev,
+                categories: { ...prev.categories, [cat]: !prev.categories[cat] },
+              }))
+            }
+            onChangeSeverity={(minSeverity) => setFilters((prev) => ({ ...prev, minSeverity }))}
+            onChangeSourceScore={(sourceScoreFilter: SourceScoreTier) =>
+              setFilters((prev) => ({ ...prev, sourceScoreFilter }))
+            }
+            onToggleProvinces={() =>
+              setFilters((prev) => ({ ...prev, showProvinces: !prev.showProvinces }))
+            }
+            onToggleDistricts={() =>
+              setFilters((prev) => ({ ...prev, showDistricts: !prev.showDistricts }))
+            }
+            onToggleDisputedAreas={() =>
+              setFilters((prev) => ({ ...prev, showDisputedAreas: !prev.showDisputedAreas }))
+            }
+            onToggleChokepoints={() =>
+              setFilters((prev) => ({ ...prev, showChokepoints: !prev.showChokepoints }))
+            }
+            onToggleEventDensity={() =>
+              setFilters((prev) => ({ ...prev, showEventDensity: !prev.showEventDensity }))
+            }
+            onToggleCountryChoropleth={() =>
+              setFilters((prev) => ({ ...prev, showCountryChoropleth: !prev.showCountryChoropleth }))
+            }
+          />
+        </PanelErrorBoundary>
 
         {hasDetailSelection ? (
-          <RightIntelPanel
-            selectedCountry={selectedCountryWithLiveRegions}
-            selectedEvent={selectedEvent}
-            selectedProvince={selectedProvince}
-            selectedRegion={selectedRegion}
-            selectedChokepoint={selectedChokepoint}
-            selectedDisputedArea={selectedDisputedArea}
-            disputedAreaEvents={disputedAreaEvents}
-            countryEvents={countryEvents}
-            countryMentionedEvents={countryMentionedEvents}
-            provinceLayerStatus={provinceLayerStatus}
-            isCountryWatched={isCountryWatched(selectedCountry?.iso3)}
-            isEventWatched={isEventWatched(selectedEvent?.id)}
-            onToggleWatchCountry={toggleWatchCountry}
-            onToggleWatchEvent={toggleWatchEvent}
-            onRefreshBoundaries={refreshCountryProvinces}
-            onClose={clearSelections}
-            onSelectEvent={handleSelectEvent}
-            onSelectProvince={handleSelectProvince}
-            onSelectRegion={handleSelectRegion}
-          />
+          <PanelErrorBoundary label="Sağ istihbarat paneli">
+            <RightIntelPanel
+              selectedCountry={selectedCountryWithLiveRegions}
+              selectedEvent={selectedEvent}
+              selectedProvince={selectedProvince}
+              selectedRegion={selectedRegion}
+              selectedChokepoint={selectedChokepoint}
+              selectedDisputedArea={selectedDisputedArea}
+              disputedAreaEvents={disputedAreaEvents}
+              countryEvents={countryEvents}
+              countryMentionedEvents={countryMentionedEvents}
+              provinceLayerStatus={provinceLayerStatus}
+              isCountryWatched={isCountryWatched(selectedCountry?.iso3)}
+              isEventWatched={isEventWatched(selectedEvent?.id)}
+              onToggleWatchCountry={toggleWatchCountry}
+              onToggleWatchEvent={toggleWatchEvent}
+              onRefreshBoundaries={refreshCountryProvinces}
+              onClose={clearSelections}
+              onSelectEvent={handleSelectEvent}
+              onSelectProvince={handleSelectProvince}
+              onSelectRegion={handleSelectRegion}
+            />
+          </PanelErrorBoundary>
         ) : (
-          <GlobalFeedPanel
-            open={feedOpen}
-            events={filteredEvents}
-            selectedEventId={selectedEvent?.id || null}
-            watchedCountries={watchedCountries}
-            watchedEvents={watchlist.events}
-            onSelectEvent={handleSelectEvent}
-            onSelectCountry={handleSelectCountry}
-            onUnwatchCountry={toggleWatchCountry}
-            onUnwatchEvent={toggleWatchEvent}
-            onResetFilters={() => setFilters(INITIAL_FILTERS)}
-            onClose={() => setFeedOpen(false)}
-          />
+          <PanelErrorBoundary label="Küresel olay akışı">
+            <GlobalFeedPanel
+              open={feedOpen}
+              events={filteredEvents}
+              selectedEventId={selectedEvent?.id || null}
+              watchedCountries={watchedCountries}
+              watchedEvents={watchlist.events}
+              onSelectEvent={handleSelectEvent}
+              onSelectCountry={handleSelectCountry}
+              onUnwatchCountry={toggleWatchCountry}
+              onUnwatchEvent={toggleWatchEvent}
+              onResetFilters={() => setFilters(INITIAL_FILTERS)}
+              onClose={() => setFeedOpen(false)}
+            />
+          </PanelErrorBoundary>
         )}
       </div>
 
-      <TimelineBar
-        timeRange={filters.timeRange}
-        timelineHours={filters.timelineHours}
-        visibleCount={filteredEvents.length}
-        onSelectTimeRange={handleSelectTimeRange}
-        onChangeTimelineHours={handleChangeTimelineHours}
-      />
+      <PanelErrorBoundary label="Zaman çizelgesi">
+        <TimelineBar
+          timeRange={filters.timeRange}
+          timelineHours={filters.timelineHours}
+          visibleCount={filteredEvents.length}
+          onSelectTimeRange={handleSelectTimeRange}
+          onChangeTimelineHours={handleChangeTimelineHours}
+        />
+      </PanelErrorBoundary>
 
       <ShortcutsHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>

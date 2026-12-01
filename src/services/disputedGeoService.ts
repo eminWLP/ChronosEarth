@@ -1,19 +1,18 @@
 import type { DisputedAreaFeature } from '../types/intel';
+import { createGeoResourceStore, loadCachedGeoResource } from './geoResourceLoader';
 import {
   extractGeometryCenter,
   isStrictWgs84Feature,
   normalizeGeometryForGlobe,
 } from './geoWinding';
 import { fetchJsonWithTimeout } from './httpClient';
-import { idbGet, idbSet } from './idbCache';
 
 export const DISPUTED_AREAS_URL =
   'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_disputed_areas.geojson';
 
 export const DISPUTED_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-let disputedMemoryCache: DisputedAreaFeature[] | null = null;
-let inFlightDisputedRequest: Promise<DisputedAreaFeature[]> | null = null;
+const disputedStore = createGeoResourceStore<DisputedAreaFeature>();
 
 interface RawDisputedFeature {
   properties?: Record<string, unknown>;
@@ -54,63 +53,18 @@ export function mapDisputedGeoFeature(raw: RawDisputedFeature, idx: number): Dis
   };
 }
 
-async function loadDisputedAreas(forceRefresh = false): Promise<DisputedAreaFeature[]> {
-  const cached = await idbGet<DisputedAreaFeature[]>('disputed-geo-v1');
-  const hasValidCached = Boolean(
-    cached &&
-    Array.isArray(cached.payload) &&
-    cached.payload.length > 0 &&
-    cached.payload.every(isStrictWgs84Feature)
-  );
-  const isFreshCached =
-    hasValidCached && cached !== null && Date.now() - cached.savedAt < DISPUTED_CACHE_TTL_MS;
-
-  if (!forceRefresh && isFreshCached && cached) {
-    disputedMemoryCache = cached.payload;
-    return cached.payload;
-  }
-
-  try {
-    const rawData = await fetchJsonWithTimeout<RawDisputedCollection>(DISPUTED_AREAS_URL, 9000);
-    if (!rawData || !Array.isArray(rawData.features)) {
-      if (hasValidCached && cached) {
-        disputedMemoryCache = cached.payload;
-        return cached.payload;
-      }
-      return [];
-    }
-
-    const features = rawData.features
-      .filter(isStrictWgs84Feature)
-      .map(mapDisputedGeoFeature);
-
-    if (features.length > 0) {
-      disputedMemoryCache = features;
-      await idbSet('disputed-geo-v1', features);
-    }
-    return features;
-  } catch (err) {
-    console.debug('Natural Earth tartışmalı alanlar yüklenemedi:', err);
-    if (hasValidCached && cached) {
-      disputedMemoryCache = cached.payload;
-      return cached.payload;
-    }
-    return [];
-  }
-}
-
 export async function fetchDisputedAreasGeo(options?: { forceRefresh?: boolean }): Promise<DisputedAreaFeature[]> {
-  const forceRefresh = options?.forceRefresh === true;
-  if (!forceRefresh && disputedMemoryCache) {
-    return disputedMemoryCache;
-  }
-  if (!forceRefresh && inFlightDisputedRequest) {
-    return inFlightDisputedRequest;
-  }
-
-  const req = loadDisputedAreas(forceRefresh).finally(() => {
-    inFlightDisputedRequest = null;
+  return loadCachedGeoResource<DisputedAreaFeature>({
+    store: disputedStore,
+    cacheKey: 'global',
+    idbKey: 'disputed-geo-v1',
+    ttlMs: DISPUTED_CACHE_TTL_MS,
+    forceRefresh: options?.forceRefresh === true,
+    validateItem: isStrictWgs84Feature,
+    fetchItems: async () => {
+      const rawData = await fetchJsonWithTimeout<RawDisputedCollection>(DISPUTED_AREAS_URL, 9000);
+      if (!rawData || !Array.isArray(rawData.features)) return [];
+      return rawData.features.filter(isStrictWgs84Feature).map(mapDisputedGeoFeature);
+    },
   });
-  inFlightDisputedRequest = req;
-  return req;
 }

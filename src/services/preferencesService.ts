@@ -49,6 +49,10 @@ export function loadPreferences(defaultFilters: FilterState): {
           : defaultFilters.timelineHours,
       searchQuery: '',
       showProvinces: typeof pf.showProvinces === 'boolean' ? pf.showProvinces : defaultFilters.showProvinces,
+      showDistricts:
+        typeof pf.showDistricts === 'boolean' ? pf.showDistricts : Boolean(defaultFilters.showDistricts),
+      showDisputedAreas:
+        typeof pf.showDisputedAreas === 'boolean' ? pf.showDisputedAreas : Boolean(defaultFilters.showDisputedAreas),
       showChokepoints: typeof pf.showChokepoints === 'boolean' ? pf.showChokepoints : defaultFilters.showChokepoints,
       showEventDensity: typeof pf.showEventDensity === 'boolean' ? pf.showEventDensity : defaultFilters.showEventDensity,
       showCountryChoropleth:

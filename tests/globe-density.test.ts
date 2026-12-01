@@ -10,7 +10,10 @@ import type { IntelEvent } from '../src/types/intel';
 
 const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
 const componentSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
-const panelSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LeftFilterPanel.tsx'), 'utf8');
+const panelSource =
+  fs.readFileSync(path.resolve(process.cwd(), 'src/components/LeftFilterPanel.tsx'), 'utf8') +
+  '\n' +
+  fs.readFileSync(path.resolve(process.cwd(), 'src/components/filters/LayerTogglesSection.tsx'), 'utf8');
 const declarationSource = fs.readFileSync(path.resolve(process.cwd(), 'src/types/globe.gl.d.ts'), 'utf8');
 
 function event(id: string, lat: number | null, lng: number | null, overrides: Partial<IntelEvent> = {}): IntelEvent {
@@ -88,7 +91,7 @@ describe('globe density', () => {
     expect(componentSource).toMatch(/\.heatmapsData\(densityLayers\)/);
     expect(componentSource).toMatch(/\[events, detailLevel, showEventDensity\]/);
     expect(componentSource).toMatch(/\[densityLayers, isLowMotion\]/);
-    expect(declarationSource).toMatch(/heatmapsData\(data: any\[\]\)/);
+    expect(declarationSource).toMatch(/heatmapsData\(data: object\[\]\)/);
     expect(panelSource).toMatch(/Bilinmeyen konumlar dışarıda kalır/);
   });
 });
