@@ -12,7 +12,7 @@
 - `src/services/dataService.ts` içindeki HTTP istemcisi `src/services/httpClient.ts`, IndexedDB önbelleği `src/services/idbCache.ts`, il/bölge GeoJSON yükleyicisi `src/services/provinceGeoService.ts` ve URL sanitizasyonu `src/services/urlSanitizer.ts` modüllerine ayrıştırılmıştır (`dataService.ts` ~405 satıra indirilmiştir).
 - Güvenlik, WebGL/React yaşam döngüsü, antimeridyen/konum dürüstlüğü, IndexedDB dayanıklılığı, dar masaüstü yerleşimi, erişilebilirlik (ARIA `tablist`, `aria-pressed`, `aria-label`, kontrast) ve `scripts/fetch-data.mjs` GDELT ID çakışması kusurları giderilmiştir.
 - `src/components/GlobeCanvas.tsx`, `src/components/TopBar.tsx` ve `src/components/LeftFilterPanel.tsx` bileşenleri ~300 satır hedefine uygun alt modüllere (`globePolygonStyles.ts`, `GlobeTelemetryPill.tsx`, `useGlobeClusterWorker.ts`, `SearchCombobox.tsx`, `SourceHealthPopover.tsx`, `CollapsedIconRail.tsx`) bölünmüştür.
-- **Risk notu:** Çalışma dizini yerel bir `.git` deposu değildir; geri alma dosya kopyasıyla yapılır (`git init` kararı proje sahibinindir; proje sahibi kodu harici olarak GitHub'a yüklemiştir).
+- **Git / GitHub durumu:** Çalışma dizini `https://github.com/eminWLP/ChronosEarth.git` (`origin/main`) deposuna bağlıdır ve doğrudan GitHub üzerinden geliştirme yapılmaktadır.
 
 ## Son doğrulama
 
