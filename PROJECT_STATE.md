@@ -16,27 +16,29 @@
 
 ## Son doğrulama
 
-**2026-12-01** tarihinde (**Wikimedia Güncel Olaylar** canlı kaynak entegrasyonu sonrası):
+**2026-12-01** tarihinde (`npm run preview` canlı tarayıcı denetimi ve 3 kusur onarımı sonrası):
 
 1. **`npm run verify` — geçti:**
    - `npm run type-check` — geçti (`tsc --noEmit` + `tsc -p tsconfig.test.json --noEmit`).
    - `npm run lint` — geçti.
-   - `npm run test` — **32 test dosyasında 137 test geçti** (`tests/wikimedia-feed.test.ts` eklendi ve `tests/live-refresh.test.ts` 8 canlı kaynak için güncellendi; test sayısı tüm akışların garantisi değildir).
+   - `npm run test` — **33 test dosyasında 138 test geçti** (`tests/province-winding.test.ts` eklendi; test sayısı tüm akışların garantisi değildir).
    - `npm run build` — geçti (üretim paketi ve boyut bütçesi geçti; `initial entry 333 kB`).
-2. **Gerçek tarayıcı doğrulaması durumu:**
-   - Bu oturumda `browser` alt ajanında `RESOURCE_EXHAUSTED (429)` kota hatası oluştuğu için `npm run preview` üzerinde canlı tarayıcı kontrolü **tamamlanamadı** (yenilenmesi gerekir).
+2. **Gerçek tarayıcı doğrulaması durumu (`http://localhost:4173/`):**
+   - `1920×1080` soğuk açılış, 0 konsol/sayfa hatası, tüm yerel varlıklar HTTP 200, 8/8 canlı kaynak sağlığı ve `Wikimedia Güncel Olaylar` `P-03` pimsiz davranışı doğrulandı.
+   - Denetimde bulunan 3 kusur (`provinceGeoService.ts` ters CW/CCW poligon sarımı, arama girişi odaklıyken `Esc` ile yardım modalının kapanmaması, `1280×720` alt zaman çubuğu ile telemetri kapsülü çakışması) düzeltildi; ancak düzeltme sonrası canlı yeniden doğrulama `browser` alt ajanında `429` kota hatası nedeniyle tamamlanamadı.
+   - Tarayıcı korumalı alanında `setOffline(true)` ve `page.evaluate()` desteklenmediği için çevrimdışı `fromCache` ve gerçek FPS / `performance.memory` ölçümü **yapılamadı**.
 
 ## Devir Notu (Handoff)
 
 - **Tam dosya ve konum:** `src/services/urlSanitizer.ts`, `src/services/httpClient.ts`, `src/services/idbCache.ts`, `src/services/provinceGeoService.ts`, `src/services/dataService.ts`, `src/services/providerMappers.ts`, `src/services/initialDataResolver.ts`, `src/services/eventQuery.ts`, `src/services/globeAtmosphere.ts`, `src/components/GlobeCanvas.tsx`, `src/hooks/useWorldIntelData.ts`, `src/hooks/useGlobeSelection.ts`, `src/App.tsx`, `src/components/TopBar.tsx`, `src/components/LeftFilterPanel.tsx`, `src/components/RightIntelPanel.tsx`, `src/components/GlobalFeedPanel.tsx`, `src/components/TimelineBar.tsx`, `src/components/intel/*.tsx`, `scripts/fetch-data.mjs`, `.github/workflows/update-data.yml`, `tests/security-and-fixes.test.ts`.
-- **Biten iş:** Wikimedia REST Featured News (`WIKIMEDIA` / Wikimedia Güncel Olaylar) ücretsiz, anahtarsız, CORS destekli 8. canlı kaynak olarak (`P-03` gereği koordinatsız/pimsiz, `30 dk` TTL, HTML temizleme ve `classifyLiveHeadline` sınıflandırması ile) entegre edildi; `npm run verify` (32/32 dosya, 137/137 test) geçti.
-- **Yarım iş:** Canlı masaüstü tarayıcı (`npm run preview`) görsel/konsol doğrulaması ve `providerMappers.ts` / `GlobeCanvas.tsx` ~300 satır modülerleştirmesi kaldı.
-- **Son çalışan komut ve çıktısı:** `npm run verify` → tüm 4 doğrulama adımı geçti (32 test dosyası, 137 test, `initial entry 333 kB`).
-- **Sonraki ajanın okuyacağı minimum dosyalar:** `PROJECT_STATE.md`, `ROADMAP.md`, `src/services/providerMappers.ts`.
-- **Bir sonraki somut adım:** `npm run preview` üzerinde canlı tarayıcı kontrolünü yap ve `providerMappers.ts` (~660 satır) dosyasını sağlayıcı bazlı alt modüllere böl.
+- **Biten iş:** `npm run preview` üzerinde canlı masaüstü tarayıcı denetimi yapıldı (0 konsol hatası, 8/8 kaynak ve Wikimedia `P-03` doğrulandı) ve saptanan 3 kusur (`provinceGeoService.ts` küresel CW poligon sarımı + `prov-geo-v6-` önbelleği, `App.tsx` `Esc` önceliği, `GlobeTelemetryPill.tsx` `1280×720` yerleşimi) `tests/province-winding.test.ts` ile birlikte düzeltildi; `npm run verify` (33/33 dosya, 138/138 test) geçti.
+- **Yarım iş:** Düzeltme sonrası canlı tarayıcı yeniden kontrolü (429 kota hatası), çevrimdışı `fromCache` ve gerçek FPS/bellek ölçümü ile `GlobeCanvas.tsx` (528 satır) / `App.tsx` (475 satır) ~300 satır modülerleştirmesi kaldı.
+- **Son çalışan komut ve çıktısı:** `npm run verify` → tüm 4 doğrulama adımı geçti (33 test dosyası, 138 test, `initial entry 333 kB`).
+- **Sonraki ajanın okuyacağı minimum dosyalar:** `PROJECT_STATE.md`, `ROADMAP.md`, `src/components/GlobeCanvas.tsx`.
+- **Bir sonraki somut adım:** Türkiye seçimi ve `1280×720` alt çubuk düzeltmelerini gerçek tarayıcıda yeniden doğrula; ardından çevrimdışı `fromCache` + FPS/bellek ölçümünü veya araştırmacı izleme listesi dışa aktarma şablonlarını tamamla.
 
 ## Sıradaki en değerli işler
 
-1. `npm run preview` üzerinde canlı tarayıcı kontrolünü yap (konsol hatası olmadığını, dar masaüstünde panel kırpılmadığını ve çevrimdışı `fromCache` uyarısını görsel doğrula).
-2. `src/services/providerMappers.ts` (~660 satır) ve `src/components/GlobeCanvas.tsx` (~665 satır) dosyalarını ~300 satırlık tek sorumluluklu modüllere böl.
-3. Farklı donanımlı masaüstü bilgisayarlarda FPS/bellek ölçümü toplayarak performans bütçesi eşiklerini netleştir.
+1. Düzeltme sonrası `npm run preview` üzerinde Türkiye seçimi (`provinceGeoService.ts` CW sarımı) ve `1280×720` alt çubuk görünümünü gerçek tarayıcıda yeniden doğrula; çevrimdışı `fromCache` ve FPS/bellek ölçümünü tamamla.
+2. `src/components/GlobeCanvas.tsx` (528 satır) ve `src/App.tsx` (475 satır) dosyalarını ~300 satırlık tek sorumluluklu modüllere böl.
+3. Araştırmacı izleme listesi dışa aktarma şablonlarını (Markdown/CSV/JSON) geliştir.

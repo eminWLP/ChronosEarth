@@ -256,12 +256,12 @@ export const App: React.FC = () => {
         current.clearSelections();
         setFeedOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
-        if (isInput && target) {
-          target.blur();
-          return;
-        }
         if (current.helpOpen) {
           setHelpOpen(false);
+          return;
+        }
+        if (isInput && target) {
+          target.blur();
           return;
         }
         if (current.sourcePanelOpen) {

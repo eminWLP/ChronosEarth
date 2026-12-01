@@ -29,7 +29,7 @@ export const GlobeTelemetryPill: React.FC<GlobeTelemetryPillProps> = ({
       )}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-3 right-3.5 z-10 hidden lg:flex items-center gap-2 rounded-full border border-white/15 bg-[#0b0d11]/90 px-3 py-1 font-mono text-[10px] tabular-nums text-slate-300"
+        className="pointer-events-none absolute bottom-3 right-3.5 z-10 hidden 2xl:flex items-center gap-2 rounded-full border border-white/15 bg-[#0b0d11]/90 px-3 py-1 font-mono text-[10px] tabular-nums text-slate-300"
       >
         <span className="text-cyan-300">
           {Math.abs(lat).toFixed(2)}°{latHemisphere} {Math.abs(lng).toFixed(2)}°{lngHemisphere}

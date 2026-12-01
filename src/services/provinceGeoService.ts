@@ -21,7 +21,7 @@ function signedRingArea(ring: number[][]): number {
   return sum;
 }
 
-// ThreeGlobe küresel poligonlarında ters harita sarılmasını önlemek için CCW yönlendirmesi
+// ThreeGlobe / d3-geo küresel poligonlarında ters harita sarılmasını önlemek için dış halka CW, delikler CCW yönlendirilir
 function rewindRing(ring: number[][], shouldBeCCW: boolean): number[][] {
   const isCCW = signedRingArea(ring) < 0;
   if (isCCW !== shouldBeCCW) {
@@ -36,7 +36,7 @@ function normalizeGeometry(geom: any): any {
     return {
       type: 'Polygon',
       coordinates: geom.coordinates.map((ring: number[][], idx: number) =>
-        rewindRing(ring, idx === 0)
+        rewindRing(ring, idx !== 0)
       ),
     };
   }
@@ -44,7 +44,7 @@ function normalizeGeometry(geom: any): any {
     return {
       type: 'MultiPolygon',
       coordinates: geom.coordinates.map((poly: number[][][]) =>
-        poly.map((ring: number[][], idx: number) => rewindRing(ring, idx === 0))
+        poly.map((ring: number[][], idx: number) => rewindRing(ring, idx !== 0))
       ),
     };
   }
@@ -120,7 +120,7 @@ async function loadProvinceFeatures(
   cacheKey: string,
   forceRefresh = false
 ): Promise<ProvinceFeature[]> {
-  const cached = await idbGet<ProvinceFeature[]>('prov-geo-v5-' + cacheKey);
+  const cached = await idbGet<ProvinceFeature[]>('prov-geo-v6-' + cacheKey);
   const hasValidCached = Boolean(
     cached &&
     Array.isArray(cached.payload) &&
@@ -210,7 +210,7 @@ async function loadProvinceFeatures(
 
   if (features.length > 0) {
     provinceGeoMemoryCache.set(cacheKey, features);
-    await idbSet('prov-geo-v5-' + cacheKey, features);
+    await idbSet('prov-geo-v6-' + cacheKey, features);
   }
   return features;
 }
