@@ -68,7 +68,7 @@ describe('GlobalFeedPanel', () => {
     expect(screen.getByText('Ege Denizi Depremi')).toBeInTheDocument();
     expect(screen.getByText('Ekonomi Konseyi Toplandı')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Pimsiz \/ Haber/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Pimsiz/i }));
     expect(screen.queryByText('Ege Denizi Depremi')).not.toBeInTheDocument();
     expect(screen.getByText('Ekonomi Konseyi Toplandı')).toBeInTheDocument();
     expect(screen.getByText(/Koordinat yok · pimsiz kayıt/i)).toBeInTheDocument();

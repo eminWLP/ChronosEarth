@@ -4,7 +4,6 @@ import path from 'node:path';
 import { groupEventsForGlobe } from '../src/services/globeClusters';
 import type { IntelEvent } from '../src/types/intel';
 
-const globeComponent = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
 const globeStyles = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
 
 function event(id: string, lat: number | null, lng: number | null, overrides: Partial<IntelEvent> = {}): IntelEvent {
@@ -98,9 +97,10 @@ describe('globe clustering', () => {
   });
 
   it('mixed cluster markers render a proportional category color strip and readable labels', () => {
-    expect(globeComponent).toMatch(/liveuamap-cluster__categories/);
-    expect(globeComponent).toMatch(/marker\.style\.flexGrow = String\(count\)/);
-    expect(globeComponent).toMatch(/marker\.style\.backgroundColor = CATEGORY_META\[category as EventCategory\]\.color/);
+    const markerHtmlSource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/globeMarkerHtml.ts'), 'utf8');
+    expect(markerHtmlSource).toMatch(/liveuamap-cluster__categories/);
+    expect(markerHtmlSource).toMatch(/marker\.style\.flexGrow = String\(count\)/);
+    expect(markerHtmlSource).toMatch(/marker\.style\.backgroundColor = CATEGORY_META\[category as EventCategory\]\.color/);
     expect(globeStyles).toMatch(/\.liveuamap-cluster__categories > i/);
   });
 

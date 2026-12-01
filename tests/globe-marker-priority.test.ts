@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getGlobeMarkerZIndex } from '../src/services/globeMarkerPriority';
 
-const componentSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
+const componentSource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/globeMarkerHtml.ts'), 'utf8');
 const styleSource = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
 
 describe('globe marker priority', () => {
@@ -35,7 +35,7 @@ describe('globe marker priority', () => {
     expect(componentSource).toMatch(/data-tooltip/);
     expect(componentSource).toMatch(/formatRelativeTimeTr\(ev\.publishedAt\)/);
     expect(componentSource).toMatch(/positionEventTooltip\(el\)/);
-    expect(componentSource).toMatch(/tooltipHorizontal = bounds\.left < 160/);
+    expect(componentSource).toMatch(/bounds\.left < 160/);
     expect(componentSource).toMatch(/tooltipVertical = bounds\.top < 130/);
     expect(styleSource).toMatch(/content: attr\(data-tooltip\)/);
     expect(styleSource).toMatch(/-webkit-line-clamp: 8/);

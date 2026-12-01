@@ -102,8 +102,9 @@ describe('TopBar UI', () => {
         viewMode="tactical"
         autoRotate={false}
         isRefreshing={false}
+        loadedFromCache={true}
         sourceHealth={makeSources(['online', 'online', 'stale', 'online', 'online', 'online'])}
-        sourcePanelOpen={false}
+        sourcePanelOpen={true}
         onToggleSourcePanel={vi.fn()}
         feedOpen={false}
         onToggleFeed={onToggleFeed}
@@ -122,5 +123,12 @@ describe('TopBar UI', () => {
     );
 
     expect(screen.getByText(/KISMİ AKIŞ · 5\/6/)).toBeInTheDocument();
+    expect(screen.getByText(/Avrupa–Akdeniz ağırlıklı · CC BY 4\.0/i)).toBeInTheDocument();
+    expect(screen.getByText(/Yalnızca ABD resmi uyarıları.*Yaklaşık uyarı alanı/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sağlayıcı hatası: Ağ hatası/i)).toBeInTheDocument();
+    expect(screen.getByText(/olayın gerçekleşme zamanı her olayın kendi dosyasında gösterilir/i)).toBeInTheDocument();
+    expect(screen.getByText(/Çevrimdışı önbellek verisi gösteriliyor/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden Dene' }));
+    expect(onRefreshLive).toHaveBeenCalledTimes(2);
   });
 });

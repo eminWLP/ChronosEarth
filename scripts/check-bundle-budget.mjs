@@ -4,7 +4,7 @@ import process from 'node:process';
 
 const outputDirectory = path.resolve('dist');
 const html = fs.readFileSync(path.join(outputDirectory, 'index.html'), 'utf8');
-const entryPath = html.match(/<script[^>]+src="([^"]+)"/)?.[1];
+const entryPath = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/)?.[1];
 if (!entryPath) throw new Error('Production HTML does not reference its JavaScript entry.');
 
 const assetsDirectory = path.join(outputDirectory, 'assets');

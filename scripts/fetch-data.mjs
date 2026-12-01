@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { feature } from 'topojson-client';
@@ -14,7 +15,7 @@ const WORLD_INTEL_PATH = path.join(PUBLIC_DATA_DIR, 'world-intel.json');
 const COUNTRIES_PATH = path.join(PUBLIC_DATA_DIR, 'countries.json');
 const FALLBACK_PATH = path.join(PUBLIC_DATA_DIR, 'fallback-intel.json');
 
-const USER_AGENT = 'TerraIntel3D/1.0 (https://github.com/terra-intel-3d; open-data-pipeline)';
+const USER_AGENT = 'ChronosEarth/1.0 (https://github.com/chronosearth; open-data-pipeline)';
 
 const REGION_TR_MAP = {
   Europe: 'Avrupa',
@@ -437,9 +438,12 @@ async function buildCountriesGeoJson(restCountries, wikidataMap) {
 
 function findMentionedCountry(title, countriesByIso3) {
   const titleLower = title.toLowerCase();
-  for (const c of countriesByIso3.values()) {
+  const candidates = [...countriesByIso3.values()]
+    .filter((c) => c.nameEn.length >= 4)
+    .sort((a, b) => b.nameEn.length - a.nameEn.length);
+  for (const c of candidates) {
     const escapedName = c.nameEn.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (c.nameEn.length > 4 && new RegExp(`(?:^|[^a-z])${escapedName}(?:$|[^a-z])`, 'i').test(titleLower)) {
+    if (new RegExp(`(?:^|[^a-z])${escapedName}(?:$|[^a-z])`, 'i').test(titleLower)) {
       return c;
     }
   }
@@ -512,7 +516,7 @@ async function fetchGdeltEvents(countriesByIso3, translationCache) {
         const severity = classifySeverity(art.title, spec.category);
         const sourceScore = calculateSourceScore(art.domain);
         collected.push({
-          id: `gdelt-${Buffer.from(art.url).toString('base64url').slice(0, 18)}`,
+          id: `gdelt-${crypto.createHash('sha256').update(art.url).digest('hex').slice(0, 16)}`,
           titleTr,
           originalTitle: art.title,
           summaryTr: `${mentionedCountry ? `Başlıkta ${mentionedCountry.nameTr} anılıyor; olayın yeri doğrulanmış değildir.` : 'Başlıktan olay konumu çıkarılamadı.'} Haber, ${art.domain || 'uluslararası basın'} tarafından ${spec.label.toLowerCase()} başlığı altında raporlandı.`,
@@ -549,10 +553,11 @@ async function fetchGdeltEvents(countriesByIso3, translationCache) {
 function findNearestCountry(lat, lng, countriesList) {
   let best = null;
   let minDist = Infinity;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
   for (const c of countriesList) {
-    if (!c.lat && !c.lng) continue;
+    if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng) || (c.lat === 0 && c.lng === 0)) continue;
     const dLat = c.lat - lat;
-    const dLng = c.lng - lng;
+    const dLng = (((c.lng - lng + 540) % 360) - 180) * cosLat;
     const dist = dLat * dLat + dLng * dLng;
     if (dist < minDist) {
       minDist = dist;
@@ -570,12 +575,29 @@ async function fetchUsgsEarthquakes(countriesList) {
 
   const quakes = [];
   const sorted = [...features]
-    .filter((f) => f?.properties?.mag != null && Number.isFinite(f?.properties?.time) && Number.isFinite(new Date(f.properties.time).getTime()) && Array.isArray(f?.geometry?.coordinates))
+    .filter((f) => {
+      const coords = f?.geometry?.coordinates;
+      return (
+        f?.id &&
+        f?.properties?.mag != null &&
+        Number.isFinite(Number(f.properties.mag)) &&
+        Number.isFinite(f?.properties?.time) &&
+        Number.isFinite(new Date(f.properties.time).getTime()) &&
+        Array.isArray(coords) &&
+        Number.isFinite(Number(coords[0])) &&
+        Number.isFinite(Number(coords[1])) &&
+        Math.abs(Number(coords[1])) <= 90 &&
+        Math.abs(Number(coords[0])) <= 180
+      );
+    })
     .sort((a, b) => (b.properties.time || 0) - (a.properties.time || 0))
     .slice(0, 80);
 
   for (const f of sorted) {
-    const [lng, lat, depthKm] = f.geometry.coordinates;
+    const [rawLng, rawLat, rawDepth] = f.geometry.coordinates;
+    const lng = Number(rawLng);
+    const lat = Number(rawLat);
+    const depthKm = Number.isFinite(Number(rawDepth)) ? Number(Number(rawDepth).toFixed(1)) : 0;
     const p = f.properties;
     const mag = Number(p.mag);
     const placeTr = translateUsgsPlace(p.place);
@@ -592,7 +614,7 @@ async function fetchUsgsEarthquakes(countriesList) {
       id: `usgs-${f.id}`,
       titleTr: `${mag.toFixed(1)} Büyüklüğünde Deprem — ${placeTr}`,
       originalTitle: `M ${mag.toFixed(1)} - ${p.place}`,
-      summaryTr: `USGS sismik ağı tarafından ${Number(depthKm).toFixed(1)} km derinlikte kaydedildi (${statusTr}${p.tsunami ? ', Tsunami uyarısı değerlendiriliyor' : ''}).`,
+      summaryTr: `USGS sismik ağı tarafından ${depthKm.toFixed(1)} km derinlikte kaydedildi (${statusTr}${p.tsunami ? ', Tsunami uyarısı değerlendiriliyor' : ''}).`,
       category: 'afet',
       severity,
       lat: Number(lat.toFixed(4)),
@@ -609,7 +631,7 @@ async function fetchUsgsEarthquakes(countriesList) {
       imageUrl: null,
       provider: 'USGS',
       magnitude: mag,
-      depthKm: Number(Number(depthKm).toFixed(1)),
+      depthKm,
       reviewStatus: p.status === 'reviewed' ? 'reviewed' : 'automatic',
     });
   }
@@ -665,10 +687,17 @@ async function main() {
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
 
-  if (combinedEvents.length === 0 && fs.existsSync(FALLBACK_PATH)) {
-    const fallback = JSON.parse(fs.readFileSync(FALLBACK_PATH, 'utf-8'));
-    combinedEvents = fallback.events || [];
-    console.warn('[Uyarı] Canlı akış boş döndü, yerleşik fallback veri kullanıldı.');
+  if (combinedEvents.length === 0) {
+    if (fs.existsSync(WORLD_INTEL_PATH)) {
+      console.warn('[Uyarı] Canlı akış boş döndü; mevcut world-intel.json korunuyor.');
+      saveTranslationCache(translationCache);
+      return;
+    }
+    if (fs.existsSync(FALLBACK_PATH)) {
+      const fallback = JSON.parse(fs.readFileSync(FALLBACK_PATH, 'utf-8'));
+      combinedEvents = fallback.events || [];
+      console.warn('[Uyarı] Canlı akış boş döndü, yerleşik fallback veri kullanıldı.');
+    }
   }
 
   const coveredCountries = new Set(combinedEvents.map((e) => e.countryIso3).filter(Boolean));

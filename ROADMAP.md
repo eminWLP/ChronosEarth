@@ -2,18 +2,27 @@
 
 Bu yol haritasının bitiş tarihi yoktur: ürün geliştikçe öncelikler değişir. Uygulanmış özellikler burada tekrar listelenmez; bugünkü gerçekler `PROJECT_STATE.md`, teknik yapı `ARCHITECTURE.md` içindedir. Ajanlar her yeni istekte kullanıcı değerini, veri güvenini, ücretsiz çalışma koşulunu ve mevcut darboğazı yeniden değerlendirip sıradaki işi günceller.
 
-## Şimdiki öncelik — veri güvenilirliği
+## Şimdiki öncelik — mimari modülerlik ve gerçek cihaz doğrulaması
 
-1. Her canlı sağlayıcıda TTL, hata, bozuk yanıt, başarılı boş yanıt, önbellekteki son veri ve koordinat/zaman sınırları için yalıtılmış testleri genişlet.
-2. Tarayıcı canlı akışları ile başlangıç verisi üretme betiğinin kapsam farkını azalt veya kaynak bazında bilinçli fark olarak belgele.
-3. Kaynak sağlık göstergesinde “son başarılı kontrol”, “olay zamanı”, “kapsam”, “yaklaşık konum” ve sağlayıcı hatasını birbirine karıştırmadan anlat.
+1. Gerçek masaüstü tarayıcıda açılış, arama/filtre, kaynak hatası, çevrimdışı önbellek yaşı/yeniden deneme ve bu makinede FPS/bellek ölçümüyle performans bütçesi oluştur.
+2. Gerçek cihazda canlı tarayıcı kontrolü (`npm run preview`) ve farklı donanımlarda FPS/bellek ölçümü tamamla.
+3. Araştırmacı izleme listesi için dışa aktarma şablonlarını ve Wikimedia Güncel Olaylar aday kaynağını değerlendir.
 
 ## Sonraki aşama — dünya kapsamını büyüt
 
 - Ücretsiz, anahtarsız, açıkça kullanılabilir resmi veri kaynaklarını bölge/hazard/kaynak türüne göre araştır.
 - Kaynağı eklemeden önce resmî şema, lisans/atıf, veri sınırı, güncelleme anlamı, CORS ve masaüstü tarayıcı erişimini kontrol et.
-- [EMSC SeismicPortal FDSN-event JSON servisi](https://www.seismicportal.eu/fdsnws/event/1/query?format=json): CC BY 4.0 lisansı, ücretsiz/anahtarsız erişim ve `Access-Control-Allow-Origin: *` CORS başlığı doğrulandı; Avrupa-Akdeniz deprem kapsamını güçlendirmek için bir sonraki veri kaynağı entegrasyonuna hazırdır (atıf: `EMSC-CSEM SeismicPortal`).
 - Haber kapsamını koordinatlı olay katmanı gibi sunma; çatışma ve siyaset başlıklarında kaynak ve konum belirsizliğini koru.
+
+### Araştırılan kaynak adayları (canlı akışa eklenmemiş)
+
+| Aday Kaynak | Doğrulanan Durum (2026-12-01) | CORS (`ACAO`) | Koordinat & Kapsam | Karar |
+| --- | --- | --- | --- | --- |
+| **ReliefWeb API v2** | HTTP 400 (`appname` zorunlu ve onay gerektiriyor) | — | Afet & insani yardım | **`P-01` ile elendi** (anahtarsız tarayıcı erişimi yok) |
+| **UCDP GED API** | HTTP 401 (erişim anahtarı/token gerektiriyor) | — | Çatışma olayları | **`P-01` ile elendi** (anahtar gerektiriyor) |
+| **ACLED** | Zorunlu kayıt ve OAuth/API anahtarı gerektiriyor | — | Çatışma & protesto | **`P-01` ile elendi** (anahtar gerektiriyor) |
+| **NOAA SWPC Alerts** | HTTP 200 (ücretsiz/anahtarsız) | `*` | Uzay hava durumu; coğrafi enlem/boylam yok | **Harita pini için uygun değil** (pimsiz aday) |
+| **Wikimedia REST (Featured/Current)** | HTTP 200 (ücretsiz/anahtarsız) | `*` | Gündem/ansiklopedik özet; olay koordinatı tutarlı değil | **Aday** (ayrı filtre/şema incelemesi gerekir) |
 
 ## Sürekli iyileştirme
 

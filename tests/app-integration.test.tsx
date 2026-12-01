@@ -119,10 +119,14 @@ vi.mock('../src/services/dataService', async (importOriginal) => {
     }),
     getCachedSourceHealth: vi.fn().mockResolvedValue(null),
     refreshLiveData: vi.fn().mockResolvedValue({
-      payload: mockPayload,
-      sourceHealth: mockHealth,
-      liveSucceeded: true,
-      syncedAt: new Date().toISOString(),
+      intel: mockPayload,
+      sources: mockHealth,
+      updatedUsgsCount: 1,
+      updatedEmscCount: 0,
+      updatedGdeltCount: 1,
+      updatedEonetCount: 0,
+      updatedNwsCount: 0,
+      updatedGdacsCount: 0,
     }),
     fetchCountryProvincesGeo: vi.fn().mockResolvedValue([]),
   };
@@ -161,7 +165,8 @@ describe('App integration', () => {
       expect(screen.getByText('Ülke İstihbarat Profili')).toBeInTheDocument();
     });
 
-    // Olay Akışı çekmecesini açmadan önce önem filtresini Tümü'ne döndür (Kritik filtresi orta seviye GDELT olayını gizler)
+    // Aramayı temizle ve önem filtresini Tümü'ne döndür (test içi önceki filtre/arama sızıntısını temizle)
+    fireEvent.click(screen.getByLabelText('Aramayı temizle'));
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     await waitFor(() => {
       expect(screen.getByText('2 olay gösteriliyor')).toBeInTheDocument();

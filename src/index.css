@@ -6,6 +6,17 @@
   :root {
     color-scheme: dark;
     accent-color: #38bdf8;
+    --surface-obsidian: rgba(11, 13, 17, 0.92);
+    --surface-bar: rgba(13, 16, 22, 0.94);
+    --surface-panel: #111318;
+    --surface-elevated: #171a21;
+    --surface-elevated-hover: #1e222b;
+    --border-hairline: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --accent-ice: #38bdf8;
+    --accent-amber: #f59e0b;
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
   }
 
   html,
@@ -15,8 +26,8 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #000000;
-    color: #f5f5f7;
+    background-color: #06080c;
+    color: var(--text-primary);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
     letter-spacing: -0.015em;
   }
@@ -28,42 +39,44 @@
 }
 
 /* ==========================================================================
-   Apple Human Interface Guidelines (Liquid Glass & HIG) Standartları
+   Koyu Obsidyen & Keskin Kartografi Tasarım Sistemi
    ========================================================================== */
 
-/* 1. KONTROL KATMANI (Control Layer: Nav, Sidebar, Modal, Toolbar) */
+/* 1. KONTROL KATMANI (Obsidyen paneller, raylar ve komuta şeritleri) */
+.obsidian-panel,
 .liquid-glass,
 .hud-glass {
-  background: rgba(28, 28, 30, 0.72) !important;
-  backdrop-filter: blur(20px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(190%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.3), 0 16px 40px rgba(0, 0, 0, 0.52) !important;
+  background: var(--surface-obsidian) !important;
+  backdrop-filter: blur(12px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(135%) !important;
+  border: 1px solid var(--border-hairline) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 18px 42px rgba(0, 0, 0, 0.65) !important;
 }
 
+.obsidian-bar,
 .liquid-glass-toolbar {
-  background: rgba(32, 32, 36, 0.76) !important;
-  backdrop-filter: blur(24px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(200%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.32), 0 12px 32px rgba(0, 0, 0, 0.6) !important;
+  background: var(--surface-bar) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.72) !important;
 }
 
-/* 2. İÇERİK KATMANI (Content Layer: Okunabilir opak / koyu mat yüzeyler - Asla cam üstüne cam yok) */
+/* 2. İÇERİK KATMANI (Keskin 1px çerçeveli mat obsidyen kartlar) */
 .content-solid-layer {
-  background: #18181b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
 .content-item-surface {
-  background: #202024;
+  background: var(--surface-elevated);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .content-item-surface:hover {
-  background: #28282c;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: var(--surface-elevated-hover);
+  border-color: var(--border-strong);
 }
 
 /* 3. MİKRO ETKİLEŞİMLER (Apple Spring Physics: cubic-bezier(0.22, 1, 0.36, 1)) */

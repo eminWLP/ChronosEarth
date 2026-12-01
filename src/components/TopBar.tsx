@@ -1,26 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   Activity,
-  Anchor,
-  Building2,
+  CircleHelp,
   Clock,
   Globe2,
   LocateFixed,
-  MapPin,
   Pause,
   Play,
   Radio,
+  RefreshCw,
   ZoomIn,
   ZoomOut,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  UserCheck,
-  X,
 } from 'lucide-react';
 import { formatRelativeTimeTr } from '../services/dataService';
-import type { GlobeViewMode, SearchResultItem, TimeRangeOption } from '../types/intel';
-import type { DataSourceHealth } from '../types/intel';
+import type { DataSourceHealth, GlobeViewMode, SearchResultItem, TimeRangeOption } from '../types/intel';
+import { SearchCombobox } from './topbar/SearchCombobox';
+import { SourceHealthPopover } from './topbar/SourceHealthPopover';
 
 interface TopBarProps {
   totalActiveEvents: number;
@@ -29,6 +24,7 @@ interface TopBarProps {
   viewMode: GlobeViewMode;
   autoRotate: boolean;
   isRefreshing: boolean;
+  loadedFromCache?: boolean;
   sourceHealth: DataSourceHealth[];
   sourcePanelOpen: boolean;
   onToggleSourcePanel: () => void;
@@ -46,6 +42,7 @@ interface TopBarProps {
   onZoomOutGlobe: () => void;
   onResetView: () => void;
   onRefreshLive: () => void;
+  onOpenHelp?: () => void;
 }
 
 const TIME_LABELS: Record<TimeRangeOption, string> = {
@@ -61,6 +58,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   viewMode,
   autoRotate,
   isRefreshing,
+  loadedFromCache = false,
   sourceHealth,
   sourcePanelOpen,
   onToggleSourcePanel,
@@ -78,12 +76,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onZoomOutGlobe,
   onResetView,
   onRefreshLive,
+  onOpenHelp,
 }) => {
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const sourcePopoverRef = useRef<HTMLDivElement | null>(null);
-  const listboxRef = useRef<HTMLDivElement | null>(null);
   const onlineSourceCount = sourceHealth.filter((source) => source.status === 'online').length;
   const hasLiveProvider = onlineSourceCount > 0;
   const liveStatus = isRefreshing
@@ -101,70 +95,15 @@ export const TopBar: React.FC<TopBarProps> = ({
       ? 'border-emerald-400/35 bg-emerald-500/20 text-emerald-300'
       : 'border-rose-400/35 bg-rose-500/15 text-rose-200';
 
-  useEffect(() => {
-    setHighlightedIndex(-1);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (wrapperRef.current && !wrapperRef.current.contains(target)) {
-        setDropdownOpen(false);
-      }
-      if (sourcePanelOpen && sourcePopoverRef.current && !sourcePopoverRef.current.contains(target)) {
-        onCloseSourcePanel?.();
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDropdownOpen(false);
-        if (sourcePanelOpen) onCloseSourcePanel?.();
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [sourcePanelOpen, onCloseSourcePanel]);
-
-  const showSearchResults = dropdownOpen && searchQuery.trim().length >= 2;
-
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showSearchResults || searchResults.length === 0) {
-      if (e.key === 'Escape') setDropdownOpen(false);
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      const next = (highlightedIndex + 1) % searchResults.length;
-      setHighlightedIndex(next);
-      listboxRef.current?.children[next]?.scrollIntoView?.({ block: 'nearest' });
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      const next = highlightedIndex <= 0 ? searchResults.length - 1 : highlightedIndex - 1;
-      setHighlightedIndex(next);
-      listboxRef.current?.children[next]?.scrollIntoView?.({ block: 'nearest' });
-    } else if (e.key === 'Enter' && highlightedIndex >= 0 && searchResults[highlightedIndex]) {
-      e.preventDefault();
-      onSelectSearchResult(searchResults[highlightedIndex]);
-      setDropdownOpen(false);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      setDropdownOpen(false);
-    }
-  };
-
   return (
-    <header className="pointer-events-auto relative z-30 mx-3.5 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-2.5 liquid-glass-toolbar shadow-liquid-toolbar select-none">
-      <div className="flex items-center gap-3.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white shadow-inner">
-          <Globe2 className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />
+    <header className="pointer-events-auto relative z-30 mx-3 mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-4 py-1.5 obsidian-bar select-none">
+      <div className="flex items-center gap-3">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white">
+          <Globe2 className="h-4 w-4 text-cyan-300" aria-hidden="true" />
         </div>
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-sans text-sm font-bold tracking-apple-tight text-white">
+            <h1 className="font-sans text-xs font-bold tracking-wider text-white">
               CHRONOSEARTH
             </h1>
             <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${liveStatusTone}`} role="status" aria-live="polite">
@@ -172,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               {liveStatus}
             </span>
           </div>
-          <p className="text-[11px] font-medium text-slate-400">
+          <p className="hidden sm:block text-[10px] font-medium text-slate-400">
             Açık Kaynak Küresel Durumsal Farkındalık
           </p>
         </div>
@@ -200,125 +139,25 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      <div ref={wrapperRef} className="relative flex-1 min-w-[240px] max-w-md">
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            role="combobox"
-            aria-label="Ülke, il, şehir, boğaz veya olay ara"
-            aria-expanded={showSearchResults}
-            aria-controls="chronos-search-listbox"
-            aria-activedescendant={
-              showSearchResults && highlightedIndex >= 0 && searchResults[highlightedIndex]
-                ? `search-opt-${searchResults[highlightedIndex].id}`
-                : undefined
-            }
-            aria-autocomplete="list"
-            value={searchQuery}
-            onFocus={() => setDropdownOpen(true)}
-            onKeyDown={handleSearchKeyDown}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              setDropdownOpen(true);
-            }}
-            placeholder="Ülke, il, şehir (örn: İzmir), boğaz veya olay ara... (/)"
-            className="w-full rounded-full border border-white/20 bg-black/35 py-1.5 pl-9 pr-8 text-xs text-white placeholder-slate-400 outline-none transition focus:border-white/40 focus:ring-1 focus:ring-white/20"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              className="absolute right-3 text-slate-400 hover:text-white"
-              aria-label="Aramayı temizle"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+      <SearchCombobox
+        searchQuery={searchQuery}
+        searchResults={searchResults}
+        searchInputRef={searchInputRef}
+        onSearchChange={onSearchChange}
+        onSelectSearchResult={onSelectSearchResult}
+      />
 
-        {showSearchResults && (
-          <div
-            ref={listboxRef}
-            id="chronos-search-listbox"
-            role="listbox"
-            aria-label="Arama sonuçları"
-            className="absolute left-0 right-0 top-full mt-2 max-h-80 overflow-y-auto rounded-2xl content-solid-layer p-2 shadow-2xl custom-scrollbar z-50"
-          >
-            {searchResults.length === 0 ? (
-              <div className="px-3 py-4 text-center text-xs text-slate-400">
-                Eşleşen ülke, il, şehir veya boğaz kaydı bulunamadı.
-              </div>
-            ) : (
-              searchResults.map((item, idx) => {
-                const isHighlighted = idx === highlightedIndex;
-                return (
-                  <button
-                    key={item.id}
-                    id={`search-opt-${item.id}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isHighlighted}
-                    onMouseEnter={() => setHighlightedIndex(idx)}
-                    onClick={() => {
-                      onSelectSearchResult(item);
-                      setDropdownOpen(false);
-                    }}
-                    className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left apple-interactive ${
-                      isHighlighted ? 'bg-cyan-500/20 ring-1 ring-cyan-400/50' : 'hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="mt-0.5 text-cyan-400">
-                      {item.type === 'country' && <MapPin className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {item.type === 'province' && <Building2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />}
-                      {item.type === 'chokepoint' && <Anchor className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />}
-                      {item.type === 'leader' && <UserCheck className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />}
-                      {item.type === 'event' && <ShieldAlert className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-white">{item.title}</div>
-                      <div className="truncate text-[11px] text-slate-300">{item.subtitle}</div>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        )}
-      </div>
-
-      <div ref={sourcePopoverRef} className="relative flex items-center">
-        <button type="button" onClick={onToggleSourcePanel} aria-expanded={sourcePanelOpen} aria-label="Veri kaynağı durumlarını göster" className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/20 px-2 py-1 apple-interactive hover:border-white/25">
-          {sourceHealth.map((source) => {
-            const tone = source.status === 'online' ? 'bg-emerald-400' : source.status === 'loading' ? 'bg-amber-400' : 'bg-rose-400';
-            const statusLabel = source.status === 'online' ? 'TTL içinde başarılı kontrol' : source.status === 'loading' ? 'kontrol ediliyor' : source.updatedAt ? 'son bilinen veri, güncellik kontrolü gerekli' : 'henüz başarılı kontrol yok';
-            return <span key={source.id} title={`${source.label}: ${statusLabel} · ${source.eventCount} olay${source.updatedAt ? ` · son başarılı kontrol ${formatRelativeTimeTr(source.updatedAt)}` : ''}`} className="flex items-center gap-1 rounded-full border border-white/10 bg-black/20 px-1.5 py-1 text-[9px] text-slate-300"><i className={`h-1.5 w-1.5 rounded-full ${tone}`} /><span className="hidden sm:inline">{source.id}</span></span>;
-          })}
-        </button>
-        {sourcePanelOpen && (
-          <div className="absolute right-0 top-full mt-2 w-80 rounded-2xl border border-white/15 bg-slate-950/95 p-3.5 shadow-2xl backdrop-blur-xl z-50 animate-panel-enter" role="status" aria-label="Veri kaynakları">
-            <h2 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-300">Kaynak sağlığı · ücretsiz açık akışlar</h2>
-            {sourceHealth.map((source) => (
-              <div key={source.id} className="flex items-start gap-2 border-t border-white/10 py-2 first:border-0">
-                <i className={`mt-1 h-2 w-2 shrink-0 rounded-full ${source.status === 'online' ? 'bg-emerald-400' : source.status === 'loading' ? 'bg-amber-400' : 'bg-rose-400'}`} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex justify-between gap-2 text-[11px] text-white">
-                    <span className="font-medium">{source.label}</span>
-                    <span className="font-mono tabular-nums text-cyan-200">{source.eventCount} olay</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400">
-                    {source.detail} · {source.updatedAt ? formatRelativeTimeTr(source.updatedAt) : source.status === 'loading' ? 'Bağlanıyor…' : source.status === 'stale' ? 'Henüz başarılı güncelleme yok' : 'Güncelleme bekleniyor'}
-                  </p>
-                </div>
-              </div>
-            ))}
-            <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[9px] leading-relaxed text-slate-500">
-              Kaynaklar kesintiye uğrayabilir; olayların tümünü kapsamaz ve bağımsız teyit anlamına gelmez.
-            </p>
-          </div>
-        )}
-      </div>
+      <SourceHealthPopover
+        sourceHealth={sourceHealth}
+        sourcePanelOpen={sourcePanelOpen}
+        loadedFromCache={loadedFromCache}
+        hasLiveProvider={hasLiveProvider}
+        isRefreshing={isRefreshing}
+        lastUpdated={lastUpdated}
+        onToggleSourcePanel={onToggleSourcePanel}
+        onCloseSourcePanel={onCloseSourcePanel}
+        onRefreshLive={onRefreshLive}
+      />
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1" role="group" aria-label="Küre görünüm denetimleri">
@@ -376,6 +215,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onToggleViewMode}
+          aria-pressed={viewMode === 'tactical'}
           className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-slate-100 apple-interactive hover:bg-white/15"
         >
           {viewMode === 'satellite' ? 'Uydu & Gece Işıkları' : 'Taktik Vektör'}
@@ -384,6 +224,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onToggleAutoRotate}
+          aria-pressed={autoRotate}
           title="Küre dönüşünü durdur veya başlat (Space)"
           className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 apple-interactive hover:bg-white/15"
         >
@@ -400,6 +241,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>Canlı Yenile</span>
         </button>
+
+        {onOpenHelp && (
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            aria-label="Klavye kısayolları ve veri metodolojisi"
+            title="Klavye kısayolları ve veri metodolojisi (?)"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/10 text-slate-200 apple-interactive hover:bg-white/15 hover:text-white"
+          >
+            <CircleHelp className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
     </header>
   );

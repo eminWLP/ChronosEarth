@@ -10,9 +10,16 @@ const workerScope = self as unknown as {
 
 workerScope.onmessage = (message: MessageEvent<GlobeClusterWorkerRequest>) => {
   const request = message.data;
-  const response = {
-    requestId: request.requestId,
-    groups: groupEventsForGlobe(request.events, request.detailLevel, request.selectedEventId),
-  };
-  workerScope.postMessage(response);
+  try {
+    const response = {
+      requestId: request.requestId,
+      groups: groupEventsForGlobe(request.events, request.detailLevel, request.selectedEventId),
+    };
+    workerScope.postMessage(response);
+  } catch {
+    workerScope.postMessage({
+      requestId: request.requestId,
+      groups: [],
+    });
+  }
 };

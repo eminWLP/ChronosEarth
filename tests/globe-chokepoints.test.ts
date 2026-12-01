@@ -1,12 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import { STRATEGIC_CHOKEPOINTS } from '../src/data/chokepoints';
 import { getChokepointMarkers } from '../src/services/globeOverlays';
-
-const componentSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
-const panelSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/RightIntelPanel.tsx'), 'utf8');
-const eventQuerySource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/eventQuery.ts'), 'utf8');
+import { createGlobeMarkerElement } from '../src/services/globeMarkerHtml';
+import { ChokepointDetailView } from '../src/components/intel/GeoEntityDetailView';
+import { searchAll } from '../src/services/eventQuery';
 
 describe('strategic chokepoints', () => {
   it('enabled chokepoint layer maps every strategic location to a globe marker', () => {
@@ -27,11 +26,21 @@ describe('strategic chokepoints', () => {
   });
 
   it('globe renders chokepoint markers with a selectable, explicitly static label', () => {
-    expect(componentSource).toMatch(/getChokepointMarkers\(\s*STRATEGIC_CHOKEPOINTS,\s*showChokepoints,\s*selectedChokepoint\?\.id/);
-    expect(componentSource).toMatch(/liveuamap-chokepoint-badge/);
-    expect(componentSource).toMatch(/Yerel referans kaydı/);
-    expect(componentSource).toMatch(/onSelectChokepointRef\.current\?\.\(chokepoint\)/);
-    expect(componentSource).toMatch(/\.ringsData\(ringEvents\)/);
+    const [marker] = getChokepointMarkers(STRATEGIC_CHOKEPOINTS, true, 'choke-istanbul');
+    const onSelectChokepoint = vi.fn();
+    const el = createGlobeMarkerElement(marker, {
+      isRegionSelected: () => false,
+      isEventSelected: () => false,
+      onSelectRegion: vi.fn(),
+      onSelectChokepoint,
+      onSelectEvent: vi.fn(),
+      onZoomCluster: vi.fn(),
+    });
+
+    expect(el.className).toContain('liveuamap-chokepoint-badge');
+    expect(el.getAttribute('aria-label')).toContain('Yerel referans kaydı');
+    el.click();
+    expect(onSelectChokepoint).toHaveBeenCalledWith(marker.data);
   });
 
   it('static chokepoint reference data does not present unsupported live risk or vessel counts', () => {
@@ -42,9 +51,10 @@ describe('strategic chokepoints', () => {
       expect('monitoringRadiusKm' in chokepoint).toBe(false);
     }
 
-    expect(panelSource).toMatch(/güncel gemi trafiği veya tehdit değerlendirmesi içermez/i);
-    expect(panelSource).not.toMatch(/selectedChokepoint\.(threatLevel|dailyVessels|oilTransitShare)/);
-    expect(eventQuerySource).toMatch(/Stratejik Deniz Geçidi · \$\{ch\.region\}/);
-    expect(eventQuerySource).not.toMatch(/\$\{ch\.threatLevel\}/);
+    render(React.createElement(ChokepointDetailView, { chokepoint: STRATEGIC_CHOKEPOINTS[0] }));
+    expect(screen.getByText(/güncel gemi trafiği veya tehdit değerlendirmesi içermez/i)).toBeInTheDocument();
+
+    const results = searchAll('Hürmüz', [], []);
+    expect(results.some((r) => r.type === 'chokepoint' && r.subtitle.includes('Stratejik Deniz Geçidi'))).toBe(true);
   });
 });

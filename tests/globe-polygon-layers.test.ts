@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
 import { getGlobePolygonFeatures } from '../src/services/globePolygons';
+import {
+  getPolygonAltitude,
+  getPolygonCapColor,
+  getPolygonSideColor,
+  getPolygonStrokeColor,
+  type PolygonStyleContext,
+} from '../src/services/globePolygonStyles';
 import type { CountryFeature, ProvinceFeature } from '../src/types/intel';
-
-const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-const componentSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
-const filterPanelSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LeftFilterPanel.tsx'), 'utf8');
 
 describe('globe polygon layers', () => {
   it('province layer toggle controls which polygon features are rendered', () => {
@@ -21,22 +22,30 @@ describe('globe polygon layers', () => {
     expect(getGlobePolygonFeatures(countries, provinces, true, null)).toBe(countries);
   });
 
-  it('the app connects its province toggle and loaded country boundaries to the globe', () => {
-    expect(appSource).toMatch(/provinceFeatures=\{provinceFeatures\}/);
-    expect(appSource).toMatch(/showProvinces=\{filters\.showProvinces\}/);
-    expect(componentSource).toMatch(
-      /getGlobePolygonFeatures\(countries, provinceFeatures, showProvinces, selectedCountry\?\.iso3 \|\| null\)/
-    );
-  });
+  it('polygon style helpers differentiate selected, hovered, and choropleth states', () => {
+    const country = { type: 'Feature', id: 'TUR', properties: { iso3: 'TUR' } } as unknown as CountryFeature;
+    const province = {
+      type: 'Feature',
+      id: 'prov-tr-34',
+      isProvinceFeature: true,
+      properties: { hcKey: 'tr-34', countryIso3: 'TUR' },
+    } as unknown as ProvinceFeature;
 
-  it('province boundary loading failures and progress are visible in the layer panel', () => {
-    expect(appSource).toMatch(
-      /provinceLayerLoad\?\.countryIso3\s*===\s*selectedCountry\.iso3[\s\S]*provinceLayerLoad\.status/
-    );
-    expect(appSource).toMatch(/feats\.length > 0 \? 'available' : 'unavailable'/);
-    expect(appSource).toMatch(/\.catch\(\(\) => \{[\s\S]*'unavailable'/);
-    expect(filterPanelSource).toMatch(/idari sınırlar yükleniyor/i);
-    expect(filterPanelSource).toMatch(/açık sınır verisi bulunamadı/);
-    expect(filterPanelSource).toMatch(/aria-live="polite"/);
+    const ctx: PolygonStyleContext = {
+      selectedCountryIso3: 'TUR',
+      hoveredCountryIso3: null,
+      selectedProvinceId: 'tr-34',
+      hoveredProvinceId: null,
+      viewMode: 'satellite',
+      showCountryChoropleth: true,
+      countryActivityCounts: new Map([['TUR', 5]]),
+      maxCountryActivity: 5,
+    };
+
+    expect(getPolygonAltitude(country, ctx)).toBe(0.018);
+    expect(getPolygonAltitude(province, ctx)).toBe(0.028);
+    expect(getPolygonCapColor(province, ctx)).toBe('rgba(10, 132, 255, 0.45)');
+    expect(getPolygonSideColor(province)).toBe('rgba(100, 210, 255, 0.25)');
+    expect(getPolygonStrokeColor(country, ctx)).toBe('#38bdf8');
   });
 });

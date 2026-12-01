@@ -57,6 +57,15 @@ Bu karar kayıtları ilk kez **2026-11-23** tarihinde düzenlendi.
 
 **Neden:** Proje sahibinin açık yönlendirmesiyle özel `ts.transpile` / `new Function` metin kesme yamaları yerine doğrudan TypeScript, IndexedDB önbelleği, zamanlayıcı/ağ sahteleme ve React arayüz testlerini destekleyen ücretsiz, olgun açık kaynak araçlara geçildi.
 
+### A-04 — İkincil sismik sağlayıcı EMSC TTL ve tekilleştirme eşikleri
+
+**Durum:** Yürürlükte (2026-12-01)  
+**Karar:** EMSC SeismicPortal FDSN-event JSON akışı (`minmagnitude=2.5`, `limit=60`, `CC BY 4.0`) tarayıcıda **90 sn (`90_000 ms`)** TTL ile sorgulanır. Aynı sismik olay hem USGS hem EMSC tarafından bildirildiğinde (`|Δt| ≤ 180 sn`, merkez üssü uzaklığı `≤ 50 km` ve `|Δmag| ≤ 0.5`), çift harita pini oluşmaması için birincil kaynak olan **USGS kaydı korunur**, eşleşen EMSC kaydı elenir (`deduplicateSeismicEvents`).
+
+**Neden:**
+- **90 sn TTL (60 sn yerine):** USGS (`60 sn`) küresel birincil sismik akış olarak kalır. EMSC ise özellikle Avrupa–Akdeniz mikro/bölgesel depremlerini tamamlar; `90 sn` TTL iki sismik uç noktaya her dakika eşzamanlı istek bindirmeden taze veri sağlar ve ücretsiz kamu sunucusuna (`seismicportal.eu`) gereksiz trafik yüklemez.
+- **Tekilleştirme eşikleri (`180 sn`, `50 km`, `0.5 mag`):** Aynı depremin farklı sismik istasyon ağları (USGS NEIC vs EMSC-CSEM) tarafından yayımlanan ilk otomatik/gözden geçirilmiş çözümlerinde köken zamanı birkaç dakika (`≤ 180 sn`), merkez üssü konumu istasyon dağılımına bağlı olarak onlarca kilometre (`≤ 50 km`) ve büyüklük ölçeği (`Mw/ML/mb`, `≤ 0.5`) sapabilir. Bu üç koşul birlikte sağlandığında olayların aynı deprem olduğu kabul edilir ve USGS birincil tutulur.
+
 ## Karar değiştirme yöntemi
 
 1. Yeni istek veya kanıtın hangi kararı etkilediğini belirt.

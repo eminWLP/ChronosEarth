@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const regionsSource = fs.readFileSync(path.resolve(process.cwd(), 'src/data/regions.ts'), 'utf8');
 const intelTypesSource = fs.readFileSync(path.resolve(process.cwd(), 'src/types/intel.ts'), 'utf8');
-const panelSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/RightIntelPanel.tsx'), 'utf8');
+const panelSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/intel/CountryListsTabs.tsx'), 'utf8');
 
 describe('region data integrity', () => {
   it('static region reference data contains no unsourced live military or threat claims', () => {

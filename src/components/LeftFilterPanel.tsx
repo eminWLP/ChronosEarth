@@ -3,7 +3,6 @@ import {
   Anchor,
   Building2,
   ChevronLeft,
-  ChevronRight,
   Filter,
   Flame,
   Keyboard,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CATEGORY_META } from '../services/dataService';
 import type { DataSourceId, EventCategory, FilterState, SourceScoreTier } from '../types/intel';
+import { CollapsedIconRail } from './filters/CollapsedIconRail';
 
 interface LeftFilterPanelProps {
   filters: FilterState;
@@ -30,6 +30,7 @@ interface LeftFilterPanelProps {
   onToggleProvinces: () => void;
   onToggleChokepoints: () => void;
   onToggleEventDensity: () => void;
+  onToggleCountryChoropleth?: () => void;
 }
 
 const CATEGORIES_ORDER: EventCategory[] = [
@@ -58,6 +59,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
   onToggleProvinces,
   onToggleChokepoints,
   onToggleEventDensity,
+  onToggleCountryChoropleth,
 }) => {
   const [collapsed, setCollapsed] = useState(() =>
     typeof window !== 'undefined' && window.innerWidth < 768
@@ -65,23 +67,18 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
 
   if (collapsed) {
     return (
-      <aside className="pointer-events-auto relative z-20 ml-3.5 mt-3 self-start">
-        <button
-          type="button"
-          onClick={() => setCollapsed(false)}
-          className="flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white liquid-glass apple-interactive hover:bg-white/15 shadow-liquid-glass"
-          aria-label="Katman panelini aç"
-        >
-          <Layers className="h-4 w-4 text-cyan-300" />
-          <span>Katmanlar & İller</span>
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </aside>
+      <CollapsedIconRail
+        filters={filters}
+        onExpand={() => setCollapsed(false)}
+        onToggleProvinces={onToggleProvinces}
+        onToggleChokepoints={onToggleChokepoints}
+        onToggleEventDensity={onToggleEventDensity}
+      />
     );
   }
 
   return (
-    <aside className="pointer-events-auto relative z-20 ml-3.5 mt-3 flex w-[304px] max-h-[calc(100vh-175px)] flex-col rounded-3xl liquid-glass overflow-hidden shadow-liquid-glass select-none animate-panel-enter">
+    <aside className="pointer-events-auto relative z-20 ml-3 mt-2.5 flex w-[276px] lg:w-[296px] max-h-full flex-col rounded-2xl obsidian-panel overflow-hidden select-none animate-panel-enter">
       <div className="flex items-center justify-between border-b border-white/15 px-4 py-3 bg-white/5">
         <div className="flex items-center gap-2.5">
           <Layers className="h-4 w-4 text-cyan-300" />
@@ -109,6 +106,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
             <button
               type="button"
               onClick={onToggleProvinces}
+              aria-pressed={filters.showProvinces}
               className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left apple-interactive ${
                 filters.showProvinces
                   ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
@@ -138,6 +136,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
             <button
               type="button"
               onClick={onToggleChokepoints}
+              aria-pressed={filters.showChokepoints}
               className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left apple-interactive ${
                 filters.showChokepoints
                   ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
@@ -173,6 +172,26 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
             <p className="px-2 pt-1 text-[10px] leading-relaxed text-slate-400">
               Kesin ve yaklaşık konumlu, etkin filtrelerden geçen kayıtları içerir. Bilinmeyen konumlar dışarıda kalır; yaklaşık noktalar kesin olay yeri değildir.
             </p>
+            {onToggleCountryChoropleth && (
+              <button
+                type="button"
+                onClick={onToggleCountryChoropleth}
+                aria-pressed={Boolean(filters.showCountryChoropleth)}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left apple-interactive ${
+                  filters.showCountryChoropleth
+                    ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
+                    : 'content-item-surface text-slate-400'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Layers className="h-3.5 w-3.5 text-cyan-300" />
+                  <span className="text-xs font-medium text-slate-100">Ülke Aktivite Renklendirmesi</span>
+                </div>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${filters.showCountryChoropleth ? 'bg-cyan-400/30 text-cyan-200 font-bold' : 'bg-white/10 text-slate-400'}`}>
+                  {filters.showCountryChoropleth ? 'AÇIK' : 'KAPALI'}
+                </span>
+              </button>
+            )}
             {filters.showEventDensity && (
               <div className="rounded-lg border border-white/10 bg-black/20 px-2.5 py-2" aria-live="polite">
                 <div className="mb-1.5 flex items-center justify-between text-[9px] text-slate-300">
@@ -182,7 +201,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
                 {densityEventCount >= 3 ? (
                   <>
                     <div role="img" aria-label="Olay yoğunluğu renk ölçeği: azdan yoğuna" className="h-1.5 rounded-full" style={{ background: 'linear-gradient(90deg, #2dd4bf 0%, #facc15 52%, #ef4444 100%)' }} />
-                    <div className="mt-1 flex justify-between text-[8px] text-slate-500"><span>Az</span><span>Yoğun</span></div>
+                    <div className="mt-1 flex justify-between text-[8px] text-slate-400"><span>Az</span><span>Yoğun</span></div>
                   </>
                 ) : (
                   <p className="text-[9px] leading-relaxed text-amber-200">
@@ -254,7 +273,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
         <section>
           <div className="mb-2 flex items-center justify-between">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Veri Kaynakları</div>
-            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS'] as const).some((src) => !filters.sources[src]) && onEnableAllSources && (
+            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC'] as const).some((src) => !filters.sources[src]) && onEnableAllSources && (
               <button
                 type="button"
                 onClick={onEnableAllSources}
@@ -265,7 +284,7 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
             )}
           </div>
           <div className="space-y-1.5">
-            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS'] as const).map((source) => (
+            {(['USGS', 'EMSC', 'GDELT', 'EONET', 'NWS', 'GDACS', 'SWPC'] as const).map((source) => (
               <button key={source} type="button" onClick={() => onToggleSource(source)} className={`flex w-full items-center justify-between rounded-xl border px-3 py-1.5 text-left apple-interactive ${filters.sources[source] ? 'border-cyan-400/40 bg-cyan-500/15 text-white' : 'border-white/10 bg-black/20 text-slate-400'}`}>
                 <span className="text-xs font-medium">
                   {source === 'EMSC'
@@ -274,7 +293,9 @@ export const LeftFilterPanel: React.FC<LeftFilterPanelProps> = ({
                       ? 'ABD NWS Hava Uyarıları'
                       : source === 'GDACS'
                         ? 'GDACS Küresel Afetler'
-                        : source}
+                        : source === 'SWPC'
+                          ? 'NOAA SWPC Uzay Havası'
+                          : source}
                 </span>
                 <span className="font-mono text-[10px] tabular-nums">{sourceCounts[source] ?? 0}</span>
               </button>

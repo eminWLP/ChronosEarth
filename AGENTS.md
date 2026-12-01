@@ -65,3 +65,10 @@ CI da aynı komutları kullanır. Test/build komutu başarısızsa sebebini bulu
 ## Teslim biçimi
 
 Son yanıtta neyin değiştiğini, hangi kontrollerin geçtiğini ve kullanıcı açısından önemli kalan sınırlamayı kısa ve sade Türkçeyle açıkla. Yapılmayan işi tamamlandı gösterme. Kullanıcı istemedikçe commit, yayınlama veya dışarıya mesaj gönderme.
+
+## AI Ajan Çalışma Protokolü ve Modülerlik İlkeleri
+
+- **Modülerlik ve ~300 satır hedefi:** Yeni kod mevcut monolitik dosyalara yığılmaz; tek sorumluluklu, ~300 satır hedefinde modüllere ayrılır (`App.tsx`, `GlobeCanvas.tsx`, `dataService.ts`, `providerMappers.ts` gibi büyük dosyalarda yalnızca ilgili bölüm okunup düzenlenir).
+- **Minimum okuma ve tekrar yasağı:** Her görevde yalnızca ilgili belgeler okunur (`RULES.md` ve `_legacy_chronosearth/` okunmaz). Ürün ilkesi `DECISIONS.md`, davranış `SPEC.md`, teknik yapı `ARCHITECTURE.md`, güncel durum `PROJECT_STATE.md`, gelecek işler `ROADMAP.md` içindedir; belgeler arası çelişki olursa öncelik sırası `DECISIONS.md` → `SPEC.md` → `ARCHITECTURE.md` → `PROJECT_STATE.md` → `ROADMAP.md` şeklindedir.
+- **Test kapsamı dürüstlüğü:** Test sayısı hiçbir zaman tüm akışların garantisi değildir; gerçek tarayıcı doğrulaması ve gerçek donanım FPS/bellek ölçümü yapılmadıysa `PROJECT_STATE.md` içinde açıkça "ölçülmedi" / "doğrulanmadı" olarak tutulur.
+- **Oturum devri (Handoff):** Oturum yarım kalırsa veya dilim tamamlanırsa `PROJECT_STATE.md` içindeki **Bugün**, **Son doğrulama**, **Devir Notu** (tam dosya/konum, biten iş, yarım iş, son komut çıktısı, minimum okuma listesi, bir sonraki somut adım) ve **Sıradaki en değerli işler** bölümleri güncellenir.

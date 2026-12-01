@@ -50,6 +50,6 @@ export function selectGlobeRingEvents(
     .sort((a, b) => Number(b.id === selectedEvent?.id) - Number(a.id === selectedEvent?.id)
       || angularDistanceDegrees(a, viewCenter) - angularDistanceDegrees(b, viewCenter)
       || SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]
-      || Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      || (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0))
     .slice(0, Math.floor(limit));
 }

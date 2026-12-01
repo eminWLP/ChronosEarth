@@ -3,41 +3,28 @@ import { GlobalFeedPanel } from './components/GlobalFeedPanel';
 import { GlobeErrorBoundary } from './components/GlobeErrorBoundary';
 import { LeftFilterPanel } from './components/LeftFilterPanel';
 import { RightIntelPanel } from './components/RightIntelPanel';
+import { ShortcutsHelpModal } from './components/ShortcutsHelpModal';
 import { TimelineBar } from './components/TimelineBar';
 import { TopBar } from './components/TopBar';
-import {
-  fetchCountryProvincesGeo,
-  filterEvents,
-  getCachedSourceHealth,
-  loadInitialData,
-  refreshLiveData,
-  searchAll,
-  updateRegionsWithLiveEvents,
-} from './services/dataService';
+import { useGlobeSelection } from './hooks/useGlobeSelection';
+import { useWatchlist } from './hooks/useWatchlist';
+import { useWorldIntelData } from './hooks/useWorldIntelData';
+import { filterEvents, findCountryMentionedNews, searchAll, updateRegionsWithLiveEvents } from './services/dataService';
+import { deriveRegionsFromProvinces, provinceFeaturesToInfo } from './services/dynamicRegions';
+import { loadPreferences, savePreferences } from './services/preferencesService';
+import type { GlobeControlActions } from './services/globeControls';
+import { countGlobeDensityEvents } from './services/globeDensity';
 import type {
-  CountryFeature,
-  CountryIntel,
   EventCategory,
   FilterState,
   GlobeViewMode,
-  IntelEvent,
-  ProvinceFeature,
-  ProvinceInfo,
-  RegionInfo,
-  SearchResultItem,
   SourceScoreTier,
-  StrategicChokepoint,
   TimeRangeOption,
-  WorldIntelPayload,
-  DataSourceHealth,
 } from './types/intel';
-import type { GlobeControlActions } from './services/globeControls';
-import { countGlobeDensityEvents } from './services/globeDensity';
 
-const GlobeCanvas = lazy(() => import('./components/GlobeCanvas').then((module) => ({ default: module.GlobeCanvas })));
-
-type ProvinceLayerStatus = 'idle' | 'loading' | 'available' | 'unavailable';
-type ProvinceLayerLoad = { countryIso3: string; status: Exclude<ProvinceLayerStatus, 'idle'> };
+const GlobeCanvas = lazy(() =>
+  import('./components/GlobeCanvas').then((module) => ({ default: module.GlobeCanvas }))
+);
 
 const GlobePlaceholder: React.FC<{ loading?: boolean }> = ({ loading = false }) => (
   <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_45%,#102a46_0%,#06101f_44%,#020617_72%)]">
@@ -75,7 +62,7 @@ const INITIAL_FILTERS: FilterState = {
     teknoloji: true,
     gundem: true,
   },
-  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true },
+  sources: { GDELT: true, USGS: true, EMSC: true, EONET: true, NWS: true, GDACS: true, SWPC: true },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',
   timeRange: '24h',
@@ -84,50 +71,23 @@ const INITIAL_FILTERS: FilterState = {
   showProvinces: true,
   showChokepoints: true,
   showEventDensity: false,
+  showCountryChoropleth: false,
 };
 
 export const App: React.FC = () => {
-  const [intelPayload, setIntelPayload] = useState<WorldIntelPayload>({
-    generatedAt: new Date().toISOString(),
-    stats: { totalEvents: 0, gdeltCount: 0, usgsCount: 0, nwsCount: 0, gdacsCount: 0, countriesCovered: 0 },
-    events: [],
-  });
-  const [countryFeatures, setCountryFeatures] = useState<CountryFeature[]>([]);
-  const [initialDataReady, setInitialDataReady] = useState(false);
-  const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [viewMode, setViewMode] = useState<GlobeViewMode>('satellite');
-  const [autoRotate, setAutoRotate] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [sourceHealth, setSourceHealth] = useState<DataSourceHealth[]>([
-    { id: 'USGS', label: 'USGS Depremler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'M2.5+ son gün akışı' },
-    { id: 'EMSC', label: 'EMSC Depremler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Avrupa-Akdeniz M2.5+ (CC BY 4.0)' },
-    { id: 'GDELT', label: 'GDELT Haberler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Küresel haber dizini' },
-    { id: 'EONET', label: 'NASA EONET Afetler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Açık doğal olay kataloğu' },
-    { id: 'NWS', label: 'ABD NWS Hava Uyarıları', status: 'loading', updatedAt: null, eventCount: 0, detail: 'ABD resmi aktif hava uyarıları' },
-    { id: 'GDACS', label: 'GDACS Küresel Afetler', status: 'loading', updatedAt: null, eventCount: 0, detail: 'Küresel çoklu afet erken uyarısı' },
-  ]);
-  const [lastLiveCheckAt, setLastLiveCheckAt] = useState<string | null>(null);
-  const refreshInFlightRef = useRef(false);
-  const bannerTimerRef = useRef<number | null>(null);
+  const [initialPrefs] = useState(() => loadPreferences(INITIAL_FILTERS));
+  const [filters, setFilters] = useState<FilterState>(initialPrefs.filters);
+  const [viewMode, setViewMode] = useState<GlobeViewMode>(initialPrefs.viewMode);
+  const [autoRotate, setAutoRotate] = useState<boolean>(initialPrefs.autoRotate);
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
-  const [selectedCountry, setSelectedCountry] = useState<CountryIntel | null>(null);
-  const [selectedEvent, setSelectedEvent] = useState<IntelEvent | null>(null);
-  const [selectedProvince, setSelectedProvince] = useState<ProvinceInfo | null>(null);
-  const [selectedRegion, setSelectedRegion] = useState<RegionInfo | null>(null);
-  const [selectedChokepoint, setSelectedChokepoint] = useState<StrategicChokepoint | null>(null);
-  const [provinceFeatures, setProvinceFeatures] = useState<ProvinceFeature[]>([]);
-  const [provinceLayerLoad, setProvinceLayerLoad] = useState<ProvinceLayerLoad | null>(null);
-  const [focusTarget, setFocusTarget] = useState<{
-    lat: number;
-    lng: number;
-    altitude?: number;
-    nonce: number;
-  } | null>(null);
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    savePreferences({ filters, viewMode, autoRotate });
+  }, [filters, viewMode, autoRotate]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
   const globeActionsRef = useRef<GlobeControlActions | null>(null);
   const registerGlobeActions = useCallback((actions: GlobeControlActions | null) => {
     globeActionsRef.current = actions;
@@ -135,76 +95,53 @@ export const App: React.FC = () => {
   const zoomGlobeIn = useCallback(() => globeActionsRef.current?.zoomIn(), []);
   const zoomGlobeOut = useCallback(() => globeActionsRef.current?.zoomOut(), []);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([loadInitialData(), getCachedSourceHealth()]).then(([{ intel, countries, fromCache }, cachedSources]) => {
-      if (!active) return;
-      setIntelPayload(intel);
-      setCountryFeatures(countries.features);
-      if (cachedSources) setSourceHealth((current) => current.map((source) => ({
-        ...source,
-        status: 'stale',
-        updatedAt: cachedSources[source.id] || null,
-        eventCount: intel.events.filter((event) => event.provider === source.id).length,
-        detail: 'Son kontrol zamanı yüklendi; yeni kontrol bekleniyor',
-      })));
-      const latestCheck = Object.values(cachedSources || {})
-        .filter((timestamp) => Number.isFinite(Date.parse(timestamp)))
-        .sort((left, right) => Date.parse(right) - Date.parse(left))[0] || null;
-      setLastLiveCheckAt(latestCheck);
-      if (fromCache) {
-        setSourceHealth((current) => current.map((source) => ({
-          ...source,
-          status: 'stale',
-          eventCount: intel.events.filter((event) => event.provider === source.id).length,
-          detail: 'Önbellekteki son olaylar gösteriliyor; canlı güncelleme bekleniyor',
-        })));
-      }
-      setInitialDataReady(true);
-    });
-    return () => { active = false; };
-  }, []);
+  const {
+    intelPayload,
+    countryFeatures,
+    countriesList,
+    initialDataReady,
+    loadedFromCache,
+    isRefreshing,
+    sourceHealth,
+    lastLiveCheckAt,
+    statusBanner,
+    handleRefreshLive,
+  } = useWorldIntelData();
 
-  useEffect(() => () => {
-    if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
-  }, []);
+  const {
+    selectedCountry,
+    selectedEvent,
+    selectedProvince,
+    selectedRegion,
+    selectedChokepoint,
+    provinceFeatures,
+    provinceLayerStatus,
+    focusTarget,
+    clearSelections,
+    handleSelectCountry,
+    handleSelectEvent,
+    handleSelectRegion,
+    handleSelectProvince,
+    handleSelectChokepoint,
+    handleSelectSearchResult,
+    handleResetView,
+    refreshCountryProvinces,
+  } = useGlobeSelection(countriesList, setAutoRotate);
 
-  // Seçili ülkeye ait il ve bölge vektör poligonlarını dinamik yükle
-  useEffect(() => {
-    if (!selectedCountry) {
-      setProvinceFeatures([]);
-      setProvinceLayerLoad(null);
-      return;
-    }
-    let active = true;
-    setProvinceFeatures([]);
-    setProvinceLayerLoad({ countryIso3: selectedCountry.iso3, status: 'loading' });
-    fetchCountryProvincesGeo(selectedCountry.iso2, selectedCountry.iso3).then((feats) => {
-      if (!active) return;
-      setProvinceFeatures(feats);
-      setProvinceLayerLoad({
-        countryIso3: selectedCountry.iso3,
-        status: feats.length > 0 ? 'available' : 'unavailable',
-      });
-    }).catch(() => {
-      if (!active) return;
-      setProvinceFeatures([]);
-      setProvinceLayerLoad({ countryIso3: selectedCountry.iso3, status: 'unavailable' });
-    });
-    return () => {
-      active = false;
-    };
-  }, [selectedCountry]);
+  const {
+    watchlist,
+    toggleCountry: toggleWatchCountry,
+    toggleEvent: toggleWatchEvent,
+    isCountryWatched,
+    isEventWatched,
+  } = useWatchlist();
 
-  const provinceLayerStatus: ProvinceLayerStatus = !selectedCountry
-    ? 'idle'
-    : provinceLayerLoad?.countryIso3 === selectedCountry.iso3
-      ? provinceLayerLoad.status
-      : 'loading';
-
-  const countriesList = useMemo(
-    () => countryFeatures.map((f) => f.properties),
-    [countryFeatures]
+  const watchedCountries = useMemo(
+    () =>
+      watchlist.countryIso3s
+        .map((iso) => countriesList.find((c) => c.iso3.toUpperCase() === iso))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    [watchlist.countryIso3s, countriesList]
   );
 
   const filteredEvents = useMemo(
@@ -239,6 +176,7 @@ export const App: React.FC = () => {
     EONET: filteredEvents.filter((event) => event.provider === 'EONET').length,
     NWS: filteredEvents.filter((event) => event.provider === 'NWS').length,
     GDACS: filteredEvents.filter((event) => event.provider === 'GDACS').length,
+    SWPC: filteredEvents.filter((event) => event.provider === 'SWPC').length,
   }), [filteredEvents]);
 
   const searchResults = useMemo(
@@ -251,174 +189,51 @@ export const App: React.FC = () => {
     return filteredEvents.filter((ev) => ev.countryIso3 === selectedCountry.iso3);
   }, [filteredEvents, selectedCountry]);
 
-  // Canlı olay akışıyla dinamik olarak güncellenen ülke ve bölge istihbaratı
+  const countryMentionedEvents = useMemo(() => {
+    if (!selectedCountry) return [];
+    return findCountryMentionedNews(filteredEvents, selectedCountry);
+  }, [filteredEvents, selectedCountry]);
+
   const selectedCountryWithLiveRegions = useMemo(() => {
     if (!selectedCountry) return null;
-    const baseRegions = selectedCountry.regions || [];
-    const dynamicRegions = updateRegionsWithLiveEvents(baseRegions, filteredEvents);
+    const matchingFeatures = provinceFeatures.filter(
+      (f) => f.properties.countryIso3 === selectedCountry.iso3
+    );
+    const dynamicProvinces =
+      matchingFeatures.length > 0
+        ? provinceFeaturesToInfo(matchingFeatures)
+        : selectedCountry.provinces || [];
+    const baseRegions =
+      matchingFeatures.length > 0
+        ? deriveRegionsFromProvinces(selectedCountry.iso3, dynamicProvinces)
+        : selectedCountry.regions || [];
     return {
       ...selectedCountry,
-      regions: dynamicRegions,
+      provinces: dynamicProvinces,
+      regions: updateRegionsWithLiveEvents(baseRegions, filteredEvents),
     };
-  }, [selectedCountry, filteredEvents]);
+  }, [selectedCountry, provinceFeatures, filteredEvents]);
 
-  const triggerFocus = useCallback((lat: number, lng: number, altitude = 1.45) => {
-    setFocusTarget({ lat, lng, altitude, nonce: Date.now() });
-  }, []);
-
-  const handleSelectCountry = useCallback(
-    (country: CountryIntel) => {
-      setSelectedEvent(null);
-      setSelectedProvince(null);
-      setSelectedRegion(null);
-      setSelectedChokepoint(null);
-      setSelectedCountry(country);
-      setAutoRotate(false);
-      triggerFocus(country.lat, country.lng, 1.55);
-    },
-    [triggerFocus]
-  );
-
-  const handleSelectEvent = useCallback(
-    (event: IntelEvent) => {
-      setSelectedCountry(null);
-      setSelectedProvince(null);
-      setSelectedRegion(null);
-      setSelectedChokepoint(null);
-      setSelectedEvent(event);
-      setAutoRotate(false);
-      if (event.lat !== null && event.lng !== null) triggerFocus(event.lat, event.lng, 1.28);
-    },
-    [triggerFocus]
-  );
-
-  const handleSelectRegion = useCallback(
-    (region: RegionInfo) => {
-      setSelectedRegion(region);
-      setSelectedEvent(null);
-      setSelectedProvince(null);
-      setSelectedChokepoint(null);
-      setAutoRotate(false);
-      triggerFocus(region.lat, region.lng, 0.95);
-    },
-    [triggerFocus]
-  );
-
-  const handleSelectProvince = useCallback(
-    (province: ProvinceInfo) => {
-      setSelectedEvent(null);
-      setSelectedRegion(null);
-      setSelectedChokepoint(null);
-      setSelectedProvince(province);
-      setAutoRotate(false);
-      // O ilin bağlı olduğu ülkeyi de seç
-      const country = countriesList.find((c) => c.iso3 === province.countryIso3);
-      if (country) {
-        setSelectedCountry(country);
-      }
-      triggerFocus(province.lat, province.lng, province.altitude || 0.75);
-    },
-    [countriesList, triggerFocus]
-  );
-
-  const handleSelectChokepoint = useCallback(
-    (chokepoint: StrategicChokepoint) => {
-      setSelectedCountry(null);
-      setSelectedEvent(null);
-      setSelectedProvince(null);
-      setSelectedRegion(null);
-      setSelectedChokepoint(chokepoint);
-      setAutoRotate(false);
-      triggerFocus(chokepoint.lat, chokepoint.lng, 0.95);
-    },
-    [triggerFocus]
-  );
-
-  const handleSelectSearchResult = useCallback(
-    (item: SearchResultItem) => {
-      if (item.province) {
-        handleSelectProvince(item.province);
-      } else if (item.chokepoint) {
-        handleSelectChokepoint(item.chokepoint);
-      } else if (item.event) {
-        handleSelectEvent(item.event);
-      } else if (item.country) {
-        handleSelectCountry(item.country);
-      }
-    },
-    [handleSelectProvince, handleSelectChokepoint, handleSelectCountry, handleSelectEvent]
-  );
-
-  const handleRefreshLive = useCallback(async () => {
-    if (refreshInFlightRef.current || document.visibilityState === 'hidden') return;
-    refreshInFlightRef.current = true;
-    setIsRefreshing(true);
-    try {
-      const refreshed = await refreshLiveData(
-        intelPayload,
-        countriesList
-      );
-      setSourceHealth(refreshed.sources);
-      setIntelPayload(refreshed.intel);
-      const successfulCheckTimes = refreshed.sources
-        .filter((source) => source.status === 'online' && source.updatedAt)
-        .map((source) => source.updatedAt as string)
-        .filter((timestamp) => Number.isFinite(Date.parse(timestamp)));
-      if (successfulCheckTimes.length > 0) {
-        setLastLiveCheckAt(successfulCheckTimes.sort((left, right) => Date.parse(right) - Date.parse(left))[0]);
-      }
-      setStatusBanner(
-        refreshed.updatedUsgsCount > 0 || refreshed.updatedEmscCount > 0 || refreshed.updatedGdeltCount > 0 || refreshed.updatedEonetCount > 0 || refreshed.updatedNwsCount > 0 || refreshed.updatedGdacsCount > 0
-          ? `Canlı akış güncellendi: ${refreshed.updatedUsgsCount} USGS, ${refreshed.updatedEmscCount} EMSC deprem, ${refreshed.updatedGdeltCount} GDELT haber, ${refreshed.updatedEonetCount} NASA EONET, ${refreshed.updatedNwsCount} ABD NWS, ${refreshed.updatedGdacsCount} GDACS.`
-          : 'Kaynaklar kontrol edildi; yeni kayıt bulunmadı veya son bilinen veriler korunuyor.'
-      );
-      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
-      bannerTimerRef.current = window.setTimeout(() => setStatusBanner(null), 4000);
-    } catch {
-      setSourceHealth((current) => current.map((source) => ({ ...source, status: 'stale', detail: 'İstek başarısız; son bilinen veriler korunuyor' })));
-      setStatusBanner('Canlı kaynaklara ulaşılamadı; mevcut olaylar ve önbellek korunuyor.');
-      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
-      bannerTimerRef.current = window.setTimeout(() => setStatusBanner(null), 5000);
-    } finally {
-      refreshInFlightRef.current = false;
-      setIsRefreshing(false);
-    }
-  }, [intelPayload, countriesList]);
-
-  useEffect(() => {
-    refreshRef.current = handleRefreshLive;
-  }, [handleRefreshLive]);
-
-  // Source TTLs decide which feeds are due; a minute heartbeat never refetches fresh sources.
-  useEffect(() => {
-    if (!initialDataReady) return;
-    const initialTimer = window.setTimeout(() => { void refreshRef.current(); }, 1500);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshRef.current();
-    }, 60 * 1000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') window.setTimeout(() => void refreshRef.current(), 1000);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [initialDataReady]);
-
-  const clearSelections = useCallback(() => {
-    setSelectedCountry(null);
-    setSelectedEvent(null);
-    setSelectedProvince(null);
-    setSelectedRegion(null);
-    setSelectedChokepoint(null);
-  }, []);
-
-  const handleResetView = useCallback(() => {
-    clearSelections();
-    setFocusTarget({ lat: 39, lng: 35, altitude: 2.1, nonce: Date.now() });
-  }, [clearSelections]);
+  const keyStateRef = useRef({
+    clearSelections,
+    feedOpen,
+    helpOpen,
+    handleResetView,
+    hasSelection: Boolean(selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint),
+    sourcePanelOpen,
+    zoomGlobeIn,
+    zoomGlobeOut,
+  });
+  keyStateRef.current = {
+    clearSelections,
+    feedOpen,
+    helpOpen,
+    handleResetView,
+    hasSelection: Boolean(selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint),
+    sourcePanelOpen,
+    zoomGlobeIn,
+    zoomGlobeOut,
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -427,87 +242,68 @@ export const App: React.FC = () => {
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
         target?.isContentEditable;
+      const current = keyStateRef.current;
 
-      if (e.key === '/' && !isInput) {
+      if (e.key === '?' && !isInput) {
+        e.preventDefault();
+        setHelpOpen((prev) => !prev);
+      } else if (e.key === '/' && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if ((e.key === 'a' || e.key === 'A') && !isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        clearSelections();
+        current.clearSelections();
         setFeedOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (isInput && target) {
           target.blur();
           return;
         }
-        if (sourcePanelOpen) {
+        if (current.helpOpen) {
+          setHelpOpen(false);
+          return;
+        }
+        if (current.sourcePanelOpen) {
           setSourcePanelOpen(false);
           return;
         }
-        if (selectedCountry || selectedEvent || selectedProvince || selectedRegion || selectedChokepoint) {
-          clearSelections();
+        if (current.hasSelection) {
+          current.clearSelections();
           return;
         }
-        if (feedOpen) {
+        if (current.feedOpen) {
           setFeedOpen(false);
           return;
         }
-        handleResetView();
+        current.handleResetView();
       } else if (e.code === 'Space' && !isInput) {
         e.preventDefault();
         setAutoRotate((prev) => !prev);
       } else if ((e.key === '+' || e.key === '=') && !isInput) {
         e.preventDefault();
-        zoomGlobeIn();
+        current.zoomGlobeIn();
       } else if (e.key === '-' && !isInput) {
         e.preventDefault();
-        zoomGlobeOut();
+        current.zoomGlobeOut();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    clearSelections,
-    feedOpen,
-    handleResetView,
-    selectedChokepoint,
-    selectedCountry,
-    selectedEvent,
-    selectedProvince,
-    selectedRegion,
-    sourcePanelOpen,
-    zoomGlobeIn,
-    zoomGlobeOut,
-  ]);
+  }, []);
 
   const handleSelectTimeRange = useCallback((range: TimeRangeOption) => {
-    const hoursMap: Record<TimeRangeOption, number> = {
-      '24h': 24,
-      '3d': 72,
-      '7d': 168,
-    };
-    setFilters((prev) => ({
-      ...prev,
-      timeRange: range,
-      timelineHours: hoursMap[range],
-    }));
+    const hoursMap: Record<TimeRangeOption, number> = { '24h': 24, '3d': 72, '7d': 168 };
+    setFilters((prev) => ({ ...prev, timeRange: range, timelineHours: hoursMap[range] }));
   }, []);
 
   const handleChangeTimelineHours = useCallback((hours: number) => {
     const range: TimeRangeOption = hours <= 24 ? '24h' : hours <= 72 ? '3d' : '7d';
-    setFilters((prev) => ({
-      ...prev,
-      timeRange: range,
-      timelineHours: hours,
-    }));
+    setFilters((prev) => ({ ...prev, timeRange: range, timelineHours: hours }));
   }, []);
 
   const hasDetailSelection = Boolean(
-    selectedCountryWithLiveRegions ||
-      selectedEvent ||
-      selectedProvince ||
-      selectedChokepoint
+    selectedCountryWithLiveRegions || selectedEvent || selectedProvince || selectedChokepoint
   );
 
   return (
@@ -522,24 +318,24 @@ export const App: React.FC = () => {
               events={filteredEvents}
               viewMode={viewMode}
               autoRotate={autoRotate}
-              selectedCountry={selectedCountryWithLiveRegions}
-              selectedEvent={selectedEvent}
-              selectedProvince={selectedProvince}
-              selectedRegion={selectedRegion}
-              selectedChokepoint={selectedChokepoint}
               showChokepoints={filters.showChokepoints}
               showEventDensity={filters.showEventDensity}
+              showCountryChoropleth={filters.showCountryChoropleth}
+              selectedCountry={selectedCountryWithLiveRegions}
+              selectedEvent={selectedEvent}
+              selectedChokepoint={selectedChokepoint}
               focusTarget={focusTarget}
-              onRegisterGlobeActions={registerGlobeActions}
               onSelectCountry={handleSelectCountry}
               onSelectEvent={handleSelectEvent}
-              onSelectProvince={handleSelectProvince}
               onSelectRegion={handleSelectRegion}
               onSelectChokepoint={handleSelectChokepoint}
+              onRegisterGlobeActions={registerGlobeActions}
             />
           </Suspense>
         </GlobeErrorBoundary>
-      ) : <GlobePlaceholder />}
+      ) : (
+        <GlobePlaceholder />
+      )}
 
       <TopBar
         totalActiveEvents={filteredEvents.length}
@@ -548,18 +344,15 @@ export const App: React.FC = () => {
         viewMode={viewMode}
         autoRotate={autoRotate}
         isRefreshing={isRefreshing}
+        loadedFromCache={loadedFromCache}
         sourceHealth={sourceHealth}
         sourcePanelOpen={sourcePanelOpen}
-        onToggleSourcePanel={() => setSourcePanelOpen((open) => !open)}
+        onToggleSourcePanel={() => setSourcePanelOpen((prev) => !prev)}
         onCloseSourcePanel={() => setSourcePanelOpen(false)}
         feedOpen={feedOpen}
         onToggleFeed={() => {
-          if (hasDetailSelection) {
-            clearSelections();
-            setFeedOpen(true);
-          } else {
-            setFeedOpen((open) => !open);
-          }
+          clearSelections();
+          setFeedOpen((prev) => !prev);
         }}
         searchQuery={filters.searchQuery}
         searchResults={searchResults}
@@ -574,15 +367,16 @@ export const App: React.FC = () => {
         onZoomOutGlobe={zoomGlobeOut}
         onResetView={handleResetView}
         onRefreshLive={handleRefreshLive}
+        onOpenHelp={() => setHelpOpen(true)}
       />
 
       {statusBanner && (
-        <div role="status" className="pointer-events-none absolute left-1/2 top-20 z-30 -translate-x-1/2 rounded-full border border-white/25 bg-black/75 px-5 py-2 text-xs font-semibold text-white shadow-liquid-glass backdrop-blur-xl">
+        <div role="status" className="pointer-events-none mx-auto mt-2 z-30 w-fit max-w-[calc(100vw-28px)] rounded-full border border-white/25 bg-black/75 px-5 py-2 text-xs font-semibold text-white shadow-liquid-glass backdrop-blur-xl">
           {statusBanner}
         </div>
       )}
 
-      <div className="pointer-events-none flex flex-1 items-start justify-between overflow-hidden">
+      <div className="pointer-events-none flex min-h-0 flex-1 items-start justify-between gap-2 overflow-hidden pb-2">
         <LeftFilterPanel
           filters={filters}
           categoryCounts={categoryCounts}
@@ -591,31 +385,25 @@ export const App: React.FC = () => {
           provinceCountryName={selectedCountry?.nameTr || null}
           provinceLayerStatus={provinceLayerStatus}
           provinceFeatureCount={provinceFeatures.length}
-          onToggleSource={(source) => setFilters((prev) => ({ ...prev, sources: { ...prev.sources, [source]: !prev.sources[source] } }))}
-          onEnableAllCategories={() =>
+          onToggleSource={(source) =>
             setFilters((prev) => ({
               ...prev,
-              categories: { ...INITIAL_FILTERS.categories },
+              sources: { ...prev.sources, [source]: !prev.sources[source] },
             }))
           }
+          onEnableAllCategories={() =>
+            setFilters((prev) => ({ ...prev, categories: { ...INITIAL_FILTERS.categories } }))
+          }
           onEnableAllSources={() =>
-            setFilters((prev) => ({
-              ...prev,
-              sources: { ...INITIAL_FILTERS.sources },
-            }))
+            setFilters((prev) => ({ ...prev, sources: { ...INITIAL_FILTERS.sources } }))
           }
           onToggleCategory={(cat) =>
             setFilters((prev) => ({
               ...prev,
-              categories: {
-                ...prev.categories,
-                [cat]: !prev.categories[cat],
-              },
+              categories: { ...prev.categories, [cat]: !prev.categories[cat] },
             }))
           }
-          onChangeSeverity={(minSeverity) =>
-            setFilters((prev) => ({ ...prev, minSeverity }))
-          }
+          onChangeSeverity={(minSeverity) => setFilters((prev) => ({ ...prev, minSeverity }))}
           onChangeSourceScore={(sourceScoreFilter: SourceScoreTier) =>
             setFilters((prev) => ({ ...prev, sourceScoreFilter }))
           }
@@ -628,6 +416,9 @@ export const App: React.FC = () => {
           onToggleEventDensity={() =>
             setFilters((prev) => ({ ...prev, showEventDensity: !prev.showEventDensity }))
           }
+          onToggleCountryChoropleth={() =>
+            setFilters((prev) => ({ ...prev, showCountryChoropleth: !prev.showCountryChoropleth }))
+          }
         />
 
         {hasDetailSelection ? (
@@ -638,6 +429,13 @@ export const App: React.FC = () => {
             selectedRegion={selectedRegion}
             selectedChokepoint={selectedChokepoint}
             countryEvents={countryEvents}
+            countryMentionedEvents={countryMentionedEvents}
+            provinceLayerStatus={provinceLayerStatus}
+            isCountryWatched={isCountryWatched(selectedCountry?.iso3)}
+            isEventWatched={isEventWatched(selectedEvent?.id)}
+            onToggleWatchCountry={toggleWatchCountry}
+            onToggleWatchEvent={toggleWatchEvent}
+            onRefreshBoundaries={refreshCountryProvinces}
             onClose={clearSelections}
             onSelectEvent={handleSelectEvent}
             onSelectProvince={handleSelectProvince}
@@ -648,7 +446,12 @@ export const App: React.FC = () => {
             open={feedOpen}
             events={filteredEvents}
             selectedEventId={selectedEvent?.id || null}
+            watchedCountries={watchedCountries}
+            watchedEvents={watchlist.events}
             onSelectEvent={handleSelectEvent}
+            onSelectCountry={handleSelectCountry}
+            onUnwatchCountry={toggleWatchCountry}
+            onUnwatchEvent={toggleWatchEvent}
             onResetFilters={() => setFilters(INITIAL_FILTERS)}
             onClose={() => setFeedOpen(false)}
           />
@@ -662,6 +465,8 @@ export const App: React.FC = () => {
         onSelectTimeRange={handleSelectTimeRange}
         onChangeTimelineHours={handleChangeTimelineHours}
       />
+
+      <ShortcutsHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 };

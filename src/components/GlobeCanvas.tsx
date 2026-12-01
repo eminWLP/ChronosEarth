@@ -1,25 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Globe from 'globe.gl';
 import * as THREE from 'three';
-import { CATEGORY_META, formatNumberTr, formatRelativeTimeTr, getCategorySvg, STRATEGIC_CHOKEPOINTS } from '../services/dataService';
-import {
-  groupEventsForGlobe,
-  SPATIAL_CLUSTER_THRESHOLD,
-  type GlobeClusterWorkerRequest,
-  type GlobeClusterWorkerResponse,
-  type GlobeEventGroup,
-} from '../services/globeClusters';
+import { CATEGORY_META, STRATEGIC_CHOKEPOINTS } from '../services/dataService';
 import { getGlobePolygonFeatures } from '../services/globePolygons';
 import { getChokepointMarkers } from '../services/globeOverlays';
-import { getClusterFocusAltitude, getGlobePixelRatio, scaleGlobePointOfView, type GlobeControlActions } from '../services/globeControls';
-import { getGlobeMarkerZIndex } from '../services/globeMarkerPriority';
+import { getGlobePixelRatio, scaleGlobePointOfView, type GlobeControlActions } from '../services/globeControls';
 import { selectGlobeRingEvents } from '../services/globeRings';
 import { createGlobeDensityLayer, getGlobeDensityColor, type GlobeDensityLayer, type GlobeDensityPoint } from '../services/globeDensity';
-import { getSubsolarPoint } from '../services/sunPosition';
+import { computeCountryEventCounts } from '../services/globeCountryChoropleth';
+import {
+  getPolygonAltitude,
+  getPolygonCapColor,
+  getPolygonSideColor,
+  getPolygonStrokeColor,
+  type PolygonStyleContext,
+} from '../services/globePolygonStyles';
+import { createAtmosphereHaloMesh, createNightTerminatorLayer, createStarfieldPoints } from '../services/globeAtmosphere';
+import { buildPolygonTooltipHtml, createGlobeMarkerElement, type GlobeOverlayItem } from '../services/globeMarkerHtml';
+import { useGlobeClusterWorker } from '../hooks/useGlobeClusterWorker';
+import { GlobeTelemetryPill } from './globe/GlobeTelemetryPill';
 import type {
   CountryFeature,
   CountryIntel,
-  EventCategory,
   GlobeViewMode,
   IntelEvent,
   ProvinceFeature,
@@ -42,6 +44,7 @@ interface GlobeCanvasProps {
   selectedChokepoint?: StrategicChokepoint | null;
   showChokepoints?: boolean;
   showEventDensity: boolean;
+  showCountryChoropleth?: boolean;
   focusTarget: { lat: number; lng: number; altitude?: number; nonce: number } | null;
   onRegisterGlobeActions?: (actions: GlobeControlActions | null) => void;
   onSelectCountry: (country: CountryIntel) => void;
@@ -53,68 +56,10 @@ interface GlobeCanvasProps {
 
 type GlobeInstanceType = InstanceType<typeof Globe>;
 
-type GlobeOverlayItem = GlobeEventGroup
-  | ReturnType<typeof getChokepointMarkers>[number]
-  | { type: 'region'; id: string; data: RegionInfo; lat: number; lng: number };
-
-const CHOKEPOINT_SHORT_NAMES: Record<string, string> = {
-  'choke-istanbul': 'İstanbul',
-  'choke-hormuz': 'Hürmüz',
-  'choke-bab': 'Bab el-Mendeb',
-  'choke-suez': 'Süveyş',
-  'choke-malacca': 'Malakka',
-  'choke-taiwan': 'Tayvan',
-  'choke-panama': 'Panama',
-  'choke-gibraltar': 'Cebelitarık',
-};
-
 const EARTH_NIGHT = '/textures/earth-night.jpg';
 const EARTH_BLUE_MARBLE = '/textures/earth-blue-marble.jpg';
 const EARTH_DARK = '/textures/earth-dark.jpg';
 const EARTH_TOPOLOGY = '/textures/earth-topology.png';
-
-function escapeHtml(text: string | number | undefined | null): string {
-  if (text === null || text === undefined) return '';
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function positionEventTooltip(marker: HTMLElement): void {
-  const bounds = marker.getBoundingClientRect();
-  marker.dataset.tooltipHorizontal = bounds.left < 160
-    ? 'left'
-    : bounds.right > window.innerWidth - 160 ? 'right' : 'center';
-  marker.dataset.tooltipVertical = bounds.top < 130 ? 'below' : 'above';
-}
-
-function getWorldSunDirection(date: Date): THREE.Vector3 {
-  const { lat, lng } = getSubsolarPoint(date);
-  const latitude = THREE.MathUtils.degToRad(lat);
-  const longitude = THREE.MathUtils.degToRad(lng);
-  return new THREE.Vector3(
-    Math.cos(latitude) * Math.sin(longitude),
-    Math.sin(latitude),
-    Math.cos(latitude) * Math.cos(longitude),
-  ).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2).normalize();
-}
-
-function loadTextureWithFallback(loader: THREE.TextureLoader, url: string): THREE.Texture {
-  const texture = new THREE.Texture();
-  loader.load(url, (loaded) => {
-    texture.image = loaded.image;
-    texture.colorSpace = loaded.colorSpace;
-    texture.needsUpdate = true;
-    loaded.dispose();
-  }, undefined, () => {
-    // Remote texture errors keep the material's neutral fallback instead of flashing a blank layer.
-  });
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   countries,
@@ -130,6 +75,7 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   selectedChokepoint,
   showChokepoints = true,
   showEventDensity,
+  showCountryChoropleth = false,
   focusTarget,
   onRegisterGlobeActions,
   onSelectCountry,
@@ -142,16 +88,13 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
   const globeRef = useRef<GlobeInstanceType | null>(null);
   const nightLayerRef = useRef<THREE.Mesh | null>(null);
   const haloMeshRef = useRef<THREE.Mesh | null>(null);
-  const clusterWorkerRef = useRef<Worker | null>(null);
-  const clusterRequestIdRef = useRef(0);
-  const latestClusterRequestRef = useRef<GlobeClusterWorkerRequest | null>(null);
   const zoomAltitudeRef = useRef(2.2);
   const detailLevelRef = useRef<0 | 1 | 2>(2);
   const [hoveredCountryIso3, setHoveredCountryIso3] = useState<string | null>(null);
   const [hoveredProvinceId, setHoveredProvinceId] = useState<string | null>(null);
   const [isLowMotion, setIsLowMotion] = useState(false);
   const [detailLevel, setDetailLevel] = useState<0 | 1 | 2>(2);
-  const [clusteredEvents, setClusteredEvents] = useState<GlobeEventGroup[]>([]);
+  const clusteredEvents = useGlobeClusterWorker(events, detailLevel, selectedEvent?.id || null);
   const [cameraTelemetry, setCameraTelemetry] = useState<{ lat: number; lng: number; altitude: number }>({
     lat: 39,
     lng: 35,
@@ -195,59 +138,6 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     [countries, provinceFeatures, showProvinces, selectedCountry?.iso3],
   );
 
-  useEffect(() => () => {
-    clusterWorkerRef.current?.terminate();
-    clusterWorkerRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    const request: GlobeClusterWorkerRequest = {
-      requestId: ++clusterRequestIdRef.current,
-      events,
-      detailLevel,
-      selectedEventId: selectedEvent?.id || null,
-    };
-    latestClusterRequestRef.current = request;
-
-    if (events.length <= SPATIAL_CLUSTER_THRESHOLD) {
-      setClusteredEvents(groupEventsForGlobe(events, detailLevel, request.selectedEventId));
-      return;
-    }
-
-    const fallbackToSync = () => {
-      setClusteredEvents(groupEventsForGlobe(request.events, request.detailLevel, request.selectedEventId));
-    };
-
-    try {
-      let worker = clusterWorkerRef.current;
-      if (!worker) {
-        worker = new Worker(new URL('../workers/globeCluster.worker.ts', import.meta.url), { type: 'module' });
-        clusterWorkerRef.current = worker;
-        worker.onmessage = (message: MessageEvent<GlobeClusterWorkerResponse>) => {
-          if (message.data.requestId !== latestClusterRequestRef.current?.requestId) return;
-          setClusteredEvents(message.data.groups);
-        };
-        worker.onerror = () => {
-          worker?.terminate();
-          if (clusterWorkerRef.current === worker) clusterWorkerRef.current = null;
-          const latestRequest = latestClusterRequestRef.current;
-          if (latestRequest) {
-            setClusteredEvents(groupEventsForGlobe(
-              latestRequest.events,
-              latestRequest.detailLevel,
-              latestRequest.selectedEventId,
-            ));
-          }
-        };
-      }
-      worker.postMessage(request);
-    } catch {
-      clusterWorkerRef.current?.terminate();
-      clusterWorkerRef.current = null;
-      fallbackToSync();
-    }
-  }, [events, detailLevel, selectedEvent?.id]);
-
   const overlayItems = useMemo<GlobeOverlayItem[]>(() => {
     const eventItems: GlobeOverlayItem[] = clusteredEvents;
     const chokepointItems: GlobeOverlayItem[] = getChokepointMarkers(
@@ -267,10 +157,11 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
       data: reg,
       lat: reg.lat,
       lng: reg.lng,
+      isSelected: selectedRegion?.id === reg.id,
     }));
 
     return [...eventItems, ...chokepointItems, ...regionItems];
-  }, [clusteredEvents, selectedCountry, showChokepoints, selectedChokepoint?.id]);
+  }, [clusteredEvents, selectedCountry, showChokepoints, selectedChokepoint?.id, selectedRegion?.id]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -334,11 +225,14 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     controls.autoRotateSpeed = 0.32;
     globe.onZoom((pointOfView) => {
       zoomAltitudeRef.current = pointOfView.altitude;
-      setCameraTelemetry({
-        lat: Number(pointOfView.lat.toFixed(2)),
-        lng: Number(pointOfView.lng.toFixed(2)),
-        altitude: Number(pointOfView.altitude.toFixed(2)),
-      });
+      const nextLat = Number(pointOfView.lat.toFixed(2));
+      const nextLng = Number(pointOfView.lng.toFixed(2));
+      const nextAlt = Number(pointOfView.altitude.toFixed(2));
+      setCameraTelemetry((prev) =>
+        prev.lat === nextLat && prev.lng === nextLng && prev.altitude === nextAlt
+          ? prev
+          : { lat: nextLat, lng: nextLng, altitude: nextAlt }
+      );
       const nextDetailLevel: 0 | 1 | 2 = pointOfView.altitude > 1.8 ? 2 : pointOfView.altitude > 0.85 ? 1 : 0;
       if (detailLevelRef.current !== nextDetailLevel) {
         detailLevelRef.current = nextDetailLevel;
@@ -369,142 +263,23 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
 
     const scene = globe.scene();
 
-    // Uzay yıldız alanı: yoğunluğu küçük ekranlarda düşük tut.
+    // Uzay yıldız alanı, gece terminatörü ve atmosfer halesi
     const starCount = window.innerWidth < 768 ? 700 : 1400;
-    const starPositions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const r = 600 + Math.random() * 950;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      starPositions[i * 3 + 2] = r * Math.cos(phi);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0xe2e8f0,
-      size: 1.4,
-      transparent: true,
-      opacity: 0.75,
-    });
-    const stars = new THREE.Points(starGeo, starMat);
+    const stars = createStarfieldPoints(starCount);
     scene.add(stars);
 
-    // Gece yarısı şehir ışıkları (96 segment yüksek çözünürlük)
-    const textureLoader = new THREE.TextureLoader();
-    textureLoader.setCrossOrigin('anonymous');
-    const nightTex = loadTextureWithFallback(textureLoader, EARTH_NIGHT);
-    const nightGeo = new THREE.SphereGeometry(100.28, 64, 64);
-    const nightMat = new THREE.ShaderMaterial({
-      uniforms: {
-        nightMap: { value: nightTex },
-        sunDirection: { value: new THREE.Vector3(0, 0, 1) },
-        nightOpacity: { value: 0.62 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vSphereNormal;
-        void main() {
-          vUv = uv;
-          vSphereNormal = normalize(normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform sampler2D nightMap;
-        uniform vec3 sunDirection;
-        uniform float nightOpacity;
-        varying vec2 vUv;
-        varying vec3 vSphereNormal;
-        void main() {
-          float daylight = dot(normalize(vSphereNormal), normalize(sunDirection));
-          float nightMask = 1.0 - smoothstep(-0.12, 0.08, daylight);
-          vec4 nightColor = texture2D(nightMap, vUv);
-          gl_FragColor = vec4(nightColor.rgb, nightMask * nightOpacity);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-      transparent: true,
-      blending: THREE.NormalBlending,
-      depthWrite: false,
-    });
-    nightMat.userData.ownedTexture = nightTex;
-    const nightMesh = new THREE.Mesh(nightGeo, nightMat);
-    nightMesh.rotation.y = -Math.PI / 2;
+    const { mesh: nightMesh, material: nightMat, updateSun: updateNightTerminator } = createNightTerminatorLayer(EARTH_NIGHT);
     scene.add(nightMesh);
     nightLayerRef.current = nightMesh;
-    const updateNightTerminator = () => {
-      nightMat.uniforms.sunDirection.value.copy(getWorldSunDirection(new Date()));
-    };
-    updateNightTerminator();
     const nightUpdateInterval = window.setInterval(updateNightTerminator, 60_000);
 
-    // Özel Fresnel atmosfer halesi shader katmanı
-    const haloGeo = new THREE.SphereGeometry(113.8, 64, 64);
-    const haloMat = new THREE.ShaderMaterial({
-      uniforms: {
-        glowColor: { value: new THREE.Color('#0c5b87') },
-      },
-      vertexShader: `
-        varying vec3 vNormal;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 glowColor;
-        varying vec3 vNormal;
-        void main() {
-          float intensity = pow(0.72 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
-          gl_FragColor = vec4(glowColor, 1.0) * intensity * 0.34;
-        }
-      `,
-      side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-    });
-    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    const haloMesh = createAtmosphereHaloMesh();
     scene.add(haloMesh);
     haloMeshRef.current = haloMesh;
 
     // Poligon Tooltip ve Vektör Etkileşimi
     globe
-      .polygonLabel((d: object) => {
-        const anyFeat = d as { isProvinceFeature?: boolean; properties?: Record<string, unknown> };
-        if (anyFeat.isProvinceFeature) {
-          const prov = anyFeat.properties as unknown as ProvinceFeature['properties'];
-          const countryTitle = selectedCountryRef.current?.nameTr || prov.countryIso3;
-          return `
-            <div style="background:rgba(28,28,30,0.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,0.25);padding:10px 14px;border-radius:16px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;color:#f5f5f7;min-width:180px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.3), 0 16px 36px rgba(0,0,0,0.6);">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-weight:700;font-size:13px;letter-spacing:-0.02em;color:#ffffff;">${prov.plateCode ? `${escapeHtml(prov.plateCode)} · ` : ''}${escapeHtml(prov.name)}</span>
-                <span style="font-size:10px;background:rgba(100,210,255,0.25);color:#64d2ff;border:1px solid rgba(100,210,255,0.4);padding:1px 7px;border-radius:9999px;font-weight:600;">${escapeHtml(prov.type || 'İl / Bölge')}</span>
-              </div>
-              ${prov.population ? `<div style="font-size:11px;color:#d1d5db;margin-top:4px;">Nüfus: <b style="color:#ffffff;font-family:'SF Mono',monospace;">${escapeHtml(formatNumberTr(prov.population))}</b></div>` : ''}
-              <div style="font-size:11px;color:#9ca3af;margin-top:3px;">${escapeHtml(countryTitle)}${prov.region ? ` · ${escapeHtml(prov.region)}` : ''}</div>
-              <div style="font-size:10px;color:#64d2ff;margin-top:6px;border-top:1px solid rgba(255,255,255,0.12);padding-top:4px;">İl dosyasını açmak ve odaklanmak için tıklayın</div>
-            </div>
-          `;
-        }
-
-        const feat = d as CountryFeature;
-        const p = feat.properties;
-        return `
-          <div style="background:rgba(28,28,30,0.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,0.25);padding:10px 14px;border-radius:16px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;color:#f5f5f7;min-width:190px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.3), 0 16px 36px rgba(0,0,0,0.6);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-weight:700;font-size:13px;letter-spacing:-0.02em;color:#ffffff;">${escapeHtml(p.nameTr)}</span>
-              <span style="font-size:10px;background:rgba(100,210,255,0.15);color:#64d2ff;border:1px solid rgba(100,210,255,0.3);padding:1px 7px;border-radius:9999px;font-weight:600;">${escapeHtml(p.iso3)}</span>
-            </div>
-            <div style="font-size:11px;color:#9ca3af;margin-top:4px;">Başkent: <b style="color:#ffffff;">${escapeHtml(p.capitalTr)}</b></div>
-            <div style="font-size:11px;color:#d1d5db;margin-top:2px;">Bölge: ${escapeHtml(p.regionTr)}</div>
-            <div style="font-size:10px;color:#64d2ff;margin-top:6px;border-top:1px solid rgba(255,255,255,0.12);padding-top:4px;">Ülke sınırını vurgulamak ve profilini açmak için tıklayın</div>
-          </div>
-        `;
-      })
+      .polygonLabel((d: object) => buildPolygonTooltipHtml(d, selectedCountryRef.current?.nameTr))
       .onPolygonHover((hoverD: object | null) => {
         const feat = hoverD as (CountryFeature & { isProvinceFeature?: boolean }) | null;
         if (feat?.isProvinceFeature) {
@@ -547,221 +322,17 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
         if (item.type === 'chokepoint') return 0.038;
         return item.type === 'region' || item.type === 'cluster' ? 0.024 : 0.014;
       })
-      .htmlElement((d: object) => {
-        const item = d as GlobeOverlayItem;
-
-        // Bölgesel coğrafya rozeti; statik bölge kayıtları canlı askerî statü değildir.
-        if (item.type === 'region') {
-          const reg = item.data;
-          const isSelected = Boolean(selectedCountryRef.current?.iso3 && selectedRegionRef.current?.id === reg.id);
-          const accentColor = '#64d2ff';
-          const glowColor = 'rgba(10, 132, 255, 0.4)';
-
-          const el = document.createElement('div');
-          el.className = 'tactical-region-badge';
-          el.style.zIndex = String(getGlobeMarkerZIndex('region', undefined, isSelected));
-          el.setAttribute('role', 'button');
-          el.setAttribute('tabindex', '0');
-          el.style.display = 'flex';
-          el.style.alignItems = 'center';
-          el.style.gap = '6px';
-          el.style.padding = '4px 10px';
-          el.style.borderRadius = '9999px';
-          el.style.backgroundColor = isSelected ? 'rgba(10, 132, 255, 0.92)' : 'rgba(24, 24, 27, 0.88)';
-          el.style.backdropFilter = 'blur(16px)';
-          el.style.setProperty('-webkit-backdrop-filter', 'blur(16px)');
-          el.style.border = `1.5px solid ${isSelected ? '#ffffff' : accentColor}`;
-          el.style.boxShadow = `0 0 14px ${glowColor}, inset 0 1px 0 rgba(255, 255, 255, 0.3)`;
-          el.style.color = '#ffffff';
-          el.style.fontSize = '11px';
-          el.style.fontWeight = '700';
-          el.style.fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-          el.style.letterSpacing = '-0.015em';
-          el.style.cursor = 'pointer';
-          el.style.whiteSpace = 'nowrap';
-          el.style.userSelect = 'none';
-          el.style.pointerEvents = 'auto';
-          el.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease';
-
-          const statusDot = `<span style="width:7px;height:7px;border-radius:50%;background:${accentColor};display:inline-block;box-shadow:0 0 8px ${accentColor};"></span>`;
-
-          const statusText = 'COĞRAFİ BÖLGE';
-
-          el.setAttribute('aria-label', `${reg.name}, coğrafi bölge. Bölge ayrıntılarını aç.`);
-
-          el.innerHTML = `
-            ${statusDot}
-            <span>${escapeHtml(reg.shortName || reg.name)}</span>
-            <span style="font-size:9px;font-family:'SF Mono',monospace;background:rgba(255,255,255,0.14);padding:1px 6px;border-radius:9999px;font-weight:600;color:${accentColor};">${statusText}</span>
-          `;
-
-          el.title = `${reg.name} · Coğrafi bölge · Detaylar için tıklayın`;
-
-          el.onmouseenter = () => {
-            el.style.transform = 'scale(1.18) translateY(-2px)';
-            el.style.boxShadow = `0 0 22px ${accentColor}, 0 8px 24px rgba(0,0,0,0.85)`;
-            el.style.zIndex = '9999';
-          };
-          el.onmouseleave = () => {
-            el.style.transform = 'scale(1.0) translateY(0)';
-            el.style.boxShadow = `0 0 14px ${glowColor}, inset 0 1px 0 rgba(255, 255, 255, 0.3)`;
-            el.style.zIndex = String(getGlobeMarkerZIndex('region', undefined, isSelected));
-          };
-          el.onclick = (e) => {
-            e.stopPropagation();
-            if (onSelectRegionRef.current) {
-              onSelectRegionRef.current(reg);
-            }
-          };
-          el.onkeydown = (e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            e.stopPropagation();
-            onSelectRegionRef.current?.(reg);
-          };
-          return el;
-        }
-
-        if (item.type === 'chokepoint') {
-          const chokepoint = item.data;
-          const el = document.createElement('button');
-          el.type = 'button';
-          el.className = `liveuamap-chokepoint-badge${item.isSelected ? ' is-selected' : ''}`;
-          el.style.zIndex = String(getGlobeMarkerZIndex('chokepoint', undefined, item.isSelected));
-          el.setAttribute('aria-label', `${chokepoint.name}, stratejik geçit. Yerel referans kaydı; canlı trafik veya tehdit bildirimi değildir.`);
-          el.title = `${chokepoint.name} · ${chokepoint.region} · Statik coğrafi referans; canlı trafik veya tehdit bilgisi değildir.`;
-
-          const icon = document.createElement('span');
-          icon.className = 'liveuamap-chokepoint-badge__icon';
-          icon.setAttribute('aria-hidden', 'true');
-          icon.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>';
-          const label = document.createElement('span');
-          label.textContent = CHOKEPOINT_SHORT_NAMES[item.id] || chokepoint.name;
-          el.append(icon, label);
-          el.onclick = (event) => {
-            event.stopPropagation();
-            onSelectChokepointRef.current?.(chokepoint);
-          };
-          return el;
-        }
-
-        if (item.type === 'cluster') {
-          const meta = CATEGORY_META[item.category];
-          const clusterCategories = Object.entries(item.categoryCounts)
-            .sort((a, b) => b[1] - a[1])
-            .map(([category]) => CATEGORY_META[category as EventCategory].shortLabel);
-          const categorySummary = clusterCategories.length > 1
-            ? `${clusterCategories.slice(0, 2).join(' · ')}${clusterCategories.length > 2 ? ` +${clusterCategories.length - 2}` : ''}`
-            : meta.shortLabel;
-          const categoryDescription = clusterCategories.join(', ');
-          const drillDownLabel = item.detailLevel === 2 ? 'bölgesel kümeleri aç' : 'tekil kayıtları göster';
-          const el = document.createElement('div');
-          el.className = `liveuamap-cluster liveuamap-cluster--${item.severity}`;
-          el.style.zIndex = String(getGlobeMarkerZIndex('cluster', item.severity));
-          el.style.setProperty('--event-color', meta.color);
-          const size = Math.min(54, Math.round(38 + Math.log2(item.count) * 4));
-          const labelWidth = categorySummary.length * 4.5 + 16;
-          el.style.width = `${Math.max(size, String(item.count).length * 9 + 12, labelWidth)}px`;
-          el.style.height = `${size}px`;
-          const countLabel = document.createElement('span');
-          countLabel.textContent = String(item.count);
-          const categoryMarkers = document.createElement('span');
-          categoryMarkers.className = 'liveuamap-cluster__categories';
-          categoryMarkers.setAttribute('aria-hidden', 'true');
-          Object.entries(item.categoryCounts).forEach(([category, count]) => {
-            if (!count) return;
-            const marker = document.createElement('i');
-            marker.style.flexGrow = String(count);
-            marker.style.backgroundColor = CATEGORY_META[category as EventCategory].color;
-            categoryMarkers.append(marker);
-          });
-          const categoryLabel = document.createElement('small');
-          categoryLabel.textContent = categorySummary;
-          el.append(countLabel, categoryMarkers, categoryLabel);
-          if (item.sourceCount > 1) {
-            const sourcesLabel = document.createElement('small');
-            sourcesLabel.className = 'liveuamap-cluster__sources';
-            sourcesLabel.textContent = `${item.sourceCount} KAYNAK`;
-            el.append(sourcesLabel);
-          }
-          el.setAttribute('role', 'button');
-          el.setAttribute('tabindex', '0');
-          el.setAttribute('aria-label', `${item.count} kayıt${categoryDescription ? `, türler: ${categoryDescription}` : ''}${item.sourceCount > 1 ? `, ${item.sourceCount} kaynak` : ''}; ${drillDownLabel} için yakınlaştır.`);
-          el.title = `${item.count} kayıt · ${categoryDescription || meta.label} · ${drillDownLabel}`;
-          const zoomIntoCluster = () => globe.pointOfView({
-            lat: item.lat,
-            lng: item.lng,
-            altitude: getClusterFocusAltitude(item.detailLevel),
-          }, 850);
-          el.onclick = (event) => {
-            event.stopPropagation();
-            zoomIntoCluster();
-          };
-          el.onkeydown = (event) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            event.stopPropagation();
-            zoomIntoCluster();
-          };
-          return el;
-        }
-
-        // CANLI OLAY ROZETİ (LIVEUAMAP STİLİ DAİRESEL VEKTÖR İKON)
-        const ev = item.data;
-        const meta = CATEGORY_META[ev.category];
-        const el = document.createElement('div');
-        const isSelected = selectedEventRef.current?.id === ev.id;
-        const isUrgent = ev.severity === 'kritik' || ev.severity === 'yuksek';
-        const markerSize = isSelected ? 34 : isUrgent ? 28 : 24;
-        el.className = `liveuamap-badge liveuamap-badge--${ev.severity}${isSelected ? ' is-selected' : ''}`;
-        el.style.zIndex = String(getGlobeMarkerZIndex('event', ev.severity, isSelected));
-        el.style.setProperty('--event-color', meta.color);
-        el.style.setProperty('--event-glow', meta.glowColor);
-        el.style.width = `${markerSize}px`;
-        el.style.height = `${markerSize}px`;
-        el.innerHTML = getCategorySvg(meta.iconName, meta.color, isSelected ? 15 : 12);
-        if (isUrgent) {
-          const severityMarker = document.createElement('span');
-          severityMarker.className = `liveuamap-badge__severity liveuamap-badge__severity--${ev.severity}`;
-          severityMarker.setAttribute('aria-hidden', 'true');
-          severityMarker.textContent = ev.severity === 'kritik' ? '!' : '▲';
-          el.append(severityMarker);
-        }
-        el.setAttribute('role', 'button');
-        el.setAttribute('tabindex', '0');
-        el.setAttribute('aria-pressed', String(isSelected));
-        el.setAttribute('data-event-id', ev.id);
-        el.setAttribute('data-event-selected', String(isSelected));
-        el.setAttribute('aria-label', `${meta.label}, ${ev.severity} öncelik: ${ev.titleTr}. ${ev.locationNameTr}. Kaynak: ${ev.sourceName || ev.sourceDomain}`);
-        el.setAttribute('data-tooltip', [
-          `${isSelected ? 'SEÇİLİ · ' : ''}${meta.label} · ${ev.severity.toLocaleUpperCase('tr-TR')}`,
-          ev.titleTr,
-          `${ev.locationNameTr}${ev.countryNameTr ? ` · ${ev.countryNameTr}` : ''}`,
-          `Kaynak: ${ev.sourceName || ev.sourceDomain} · ${formatRelativeTimeTr(ev.publishedAt)}`,
-        ].join('\n'));
-
-        el.onmouseenter = () => {
-          positionEventTooltip(el);
-          el.style.zIndex = '9999';
-        };
-        el.onfocus = () => positionEventTooltip(el);
-        el.onmouseleave = () => {
-          el.style.zIndex = String(getGlobeMarkerZIndex('event', ev.severity, isSelected));
-        };
-        el.onclick = (e) => {
-          e.stopPropagation();
-          if (onSelectEventRef.current) {
-            onSelectEventRef.current(ev);
-          }
-        };
-        el.onkeydown = (e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          e.preventDefault();
-          e.stopPropagation();
-          onSelectEventRef.current?.(ev);
-        };
-        return el;
-      })
+      .htmlElement((d: object) =>
+        createGlobeMarkerElement(d as GlobeOverlayItem, {
+          isRegionSelected: (regionId) =>
+            Boolean(selectedCountryRef.current?.iso3 && selectedRegionRef.current?.id === regionId),
+          isEventSelected: (eventId) => selectedEventRef.current?.id === eventId,
+          onSelectRegion: (reg) => onSelectRegionRef.current?.(reg),
+          onSelectChokepoint: (cp) => onSelectChokepointRef.current?.(cp),
+          onSelectEvent: (ev) => onSelectEventRef.current?.(ev),
+          onZoomCluster: (lat, lng, altitude) => globe.pointOfView({ lat, lng, altitude }, 850),
+        })
+      )
       // Yalnızca kaynak olayları için hareketli halkalar çizilir.
       .ringLat((d: object) => (d as { lat: number }).lat)
       .ringLng((d: object) => (d as { lng: number }).lng)
@@ -799,13 +370,22 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
       window.clearInterval(nightUpdateInterval);
       resizeObserver.disconnect();
       onRegisterGlobeActionsRef.current?.(null);
-      starGeo.dispose();
-      starMat.dispose();
-      nightGeo.dispose();
+      stars.geometry.dispose();
+      (stars.material as THREE.Material).dispose();
+      nightMesh.geometry.dispose();
       nightMat.dispose();
-      nightTex.dispose();
-      haloGeo.dispose();
-      haloMat.dispose();
+      const ownedTexture = nightMat.userData.ownedTexture as THREE.Texture | undefined;
+      if (ownedTexture) {
+        ownedTexture.userData.disposed = true;
+        ownedTexture.dispose();
+      }
+      haloMesh.geometry.dispose();
+      (haloMesh.material as THREE.Material).dispose();
+      try {
+        globe.renderer()?.dispose();
+      } catch {
+        // WebGL bağlamı zaten kaybolmuş olabilir.
+      }
       (globe as unknown as { _destructor?: () => void })._destructor?.();
       container.innerHTML = '';
       globeRef.current = null;
@@ -860,6 +440,18 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
       && device.connection?.saveData !== true;
   }, [autoRotate, isLowMotion]);
 
+  const countryActivityCounts = useMemo(
+    () => (showCountryChoropleth ? computeCountryEventCounts(events) : new Map<string, number>()),
+    [events, showCountryChoropleth]
+  );
+  const maxCountryActivity = useMemo(() => {
+    let max = 0;
+    for (const count of countryActivityCounts.values()) {
+      if (count > max) max = count;
+    }
+    return max;
+  }, [countryActivityCounts]);
+
   // Poligon Geometri Verisi: Yalnızca sınır veri kümesi değiştiğinde yeniden yüklenir
   useEffect(() => {
     const globe = globeRef.current;
@@ -872,75 +464,31 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     const globe = globeRef.current;
     if (!globe) return;
 
+    const styleCtx: PolygonStyleContext = {
+      selectedCountryIso3: selectedCountry?.iso3 || null,
+      hoveredCountryIso3,
+      selectedProvinceId: selectedProvince?.id || null,
+      hoveredProvinceId,
+      viewMode,
+      showCountryChoropleth,
+      countryActivityCounts,
+      maxCountryActivity,
+    };
+
     globe
-      .polygonAltitude((d: object) => {
-        const anyFeat = d as { isProvinceFeature?: boolean; properties?: Record<string, unknown>; id?: string };
-        if (anyFeat.isProvinceFeature) {
-          const hcKey = (anyFeat.properties as unknown as ProvinceFeature['properties'])?.hcKey;
-          if (selectedProvinceRef.current?.id === hcKey) return 0.028;
-          if (hoveredProvinceIdRef.current === anyFeat.id) return 0.020;
-          return 0.012;
-        }
-
-        const iso = (anyFeat as unknown as CountryFeature).properties?.iso3;
-        if (selectedCountryRef.current?.iso3 === iso) return 0.018;
-        if (hoveredCountryIso3Ref.current === iso) return 0.010;
-        return 0.004;
-      })
-      .polygonCapColor((d: object) => {
-        const anyFeat = d as { isProvinceFeature?: boolean; properties?: Record<string, unknown>; id?: string };
-        if (anyFeat.isProvinceFeature) {
-          const hcKey = (anyFeat.properties as unknown as ProvinceFeature['properties'])?.hcKey;
-          if (selectedProvinceRef.current?.id === hcKey) {
-            return 'rgba(10, 132, 255, 0.45)';
-          }
-          if (hoveredProvinceIdRef.current === anyFeat.id) {
-            return 'rgba(100, 210, 255, 0.35)';
-          }
-          return viewModeRef.current === 'tactical'
-            ? 'rgba(100, 210, 255, 0.15)'
-            : 'rgba(255, 255, 255, 0.08)';
-        }
-
-        const iso = (anyFeat as unknown as CountryFeature).properties?.iso3;
-        if (selectedCountryRef.current?.iso3 === iso) {
-          return 'rgba(10, 132, 255, 0.28)';
-        }
-        if (hoveredCountryIso3Ref.current === iso) {
-          return 'rgba(255, 255, 255, 0.14)';
-        }
-        return viewModeRef.current === 'tactical'
-          ? 'rgba(28, 28, 30, 0.72)'
-          : 'rgba(255, 255, 255, 0.02)';
-      })
-      .polygonSideColor((d: object) => {
-        const anyFeat = d as { isProvinceFeature?: boolean };
-        return anyFeat.isProvinceFeature
-          ? 'rgba(100, 210, 255, 0.25)'
-          : 'rgba(255, 255, 255, 0.12)';
-      })
-      .polygonStrokeColor((d: object) => {
-        const anyFeat = d as { isProvinceFeature?: boolean; properties?: Record<string, unknown>; id?: string };
-        if (anyFeat.isProvinceFeature) {
-          const hcKey = (anyFeat.properties as unknown as ProvinceFeature['properties'])?.hcKey;
-          if (selectedProvinceRef.current?.id === hcKey) return '#93c5fd';
-          if (hoveredProvinceIdRef.current === anyFeat.id) return '#64d2ff';
-          return 'rgba(255, 255, 255, 0.75)';
-        }
-
-        const iso = (anyFeat as unknown as CountryFeature).properties?.iso3;
-        if (selectedCountryRef.current?.iso3 === iso) return '#38bdf8';
-        if (hoveredCountryIso3Ref.current === iso) return 'rgba(255, 255, 255, 0.85)';
-        return viewModeRef.current === 'tactical'
-          ? 'rgba(125, 211, 252, 0.48)'
-          : 'rgba(255, 255, 255, 0.34)';
-      });
+      .polygonAltitude((d: object) => getPolygonAltitude(d, styleCtx))
+      .polygonCapColor((d: object) => getPolygonCapColor(d, styleCtx))
+      .polygonSideColor((d: object) => getPolygonSideColor(d))
+      .polygonStrokeColor((d: object) => getPolygonStrokeColor(d, styleCtx));
   }, [
     selectedCountry,
     selectedProvince,
     hoveredCountryIso3,
     hoveredProvinceId,
     viewMode,
+    showCountryChoropleth,
+    countryActivityCounts,
+    maxCountryActivity,
   ]);
 
   useEffect(() => {
@@ -1000,39 +548,20 @@ export const GlobeCanvas: React.FC<GlobeCanvasProps> = ({
     );
   }, [focusTarget]);
 
-  const altitudeTier = cameraTelemetry.altitude > 1.8
-    ? 'Küresel'
-    : cameraTelemetry.altitude > 0.85
-      ? 'Kıtasal'
-      : 'Bölgesel';
-  const latHemisphere = cameraTelemetry.lat >= 0 ? 'K' : 'G';
-  const lngHemisphere = cameraTelemetry.lng >= 0 ? 'D' : 'B';
-
   return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950">
       <div
         ref={containerRef}
+        role="region"
         className="w-full h-full"
         aria-label="3D Küresel İstihbarat ve Şehir Küresi"
       />
-      {webglLost && (
-        <div
-          role="status"
-          className="pointer-events-none absolute left-1/2 top-20 z-30 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/90 px-4 py-1.5 text-xs font-medium text-amber-200 shadow-lg"
-        >
-          WebGL bağlamı sıfırlandı; grafik sürücüsü geri yükleniyor…
-        </div>
-      )}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-16 right-4 z-10 hidden sm:flex items-center gap-2.5 rounded-full border border-white/15 bg-black/55 px-3 py-1 font-mono text-[10px] tabular-nums text-slate-300 backdrop-blur-md"
-      >
-        <span className="text-cyan-300">
-          {Math.abs(cameraTelemetry.lat).toFixed(2)}°{latHemisphere} {Math.abs(cameraTelemetry.lng).toFixed(2)}°{lngHemisphere}
-        </span>
-        <span className="text-white/25">·</span>
-        <span>{altitudeTier} ({cameraTelemetry.altitude.toFixed(2)}R)</span>
-      </div>
+      <GlobeTelemetryPill
+        lat={cameraTelemetry.lat}
+        lng={cameraTelemetry.lng}
+        altitude={cameraTelemetry.altitude}
+        webglLost={webglLost}
+      />
     </div>
   );
 };

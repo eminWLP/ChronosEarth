@@ -1,6 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
+import { describeFetchError, fetchJsonWithTimeout } from '../src/services/httpClient';
+import { SourceHealthPopover } from '../src/components/topbar/SourceHealthPopover';
 import {
   classifyLiveHeadline,
   findMentionedCountry,
@@ -17,8 +21,6 @@ import { isSourceCacheFresh, normalizeSourceTimestamp } from '../src/services/so
 import type { IntelEvent, RegionInfo } from '../src/types/intel';
 
 const dataServiceSource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/dataService.ts'), 'utf8');
-const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-const topBarSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
 
 describe('headline classification, location evidence & provider mappers', () => {
   it('classifies live headlines across the supported event categories', () => {
@@ -65,7 +67,7 @@ describe('headline classification, location evidence & provider mappers', () => 
     expect(articles.length).toBeGreaterThan(0);
     expect(articles.every((event) => event.lat === null && event.lng === null)).toBe(true);
     expect(articles.every((event) => event.countryIso3 === null)).toBe(true);
-    expect(articles.every((event) => event.locationPrecision === 'unknown')).toBe(true);
+    expect(articles.every((event) => event.locationPrecision === 'unknown' || event.locationPrecision === 'title-mention')).toBe(true);
     expect(articles.every((event) => event.sourceCount === 1)).toBe(true);
     expect(articles.every((event) => Number.isFinite(event.sourceScore) && !('trustScore' in event))).toBe(true);
   });
@@ -78,25 +80,41 @@ describe('headline classification, location evidence & provider mappers', () => 
     expect(fallback.events).toEqual([]);
   });
 
-  it('live source refresh preserves failure reasons instead of reporting silent nulls', () => {
-    expect(dataServiceSource).toMatch(/async function fetchJsonWithTimeout[\s\S]*?if \(!res\.ok\) throw new Error\(`Kaynak HTTP/);
-    expect(dataServiceSource).toMatch(
-      /if \(controller\.signal\.aborted\) throw new DOMException\('İstek zaman aşımına uğradı', 'AbortError'\)/
+  it('live source refresh preserves failure reasons instead of reporting silent nulls', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      headers: new Headers(),
+    } as Response);
+    await expect(fetchJsonWithTimeout('https://example.test/fail', 500)).rejects.toThrow('Kaynak HTTP 503');
+    fetchSpy.mockRestore();
+
+    expect(describeFetchError(new DOMException('Aborted', 'AbortError'))).toBe('İstek zaman aşımına uğradı');
+    expect(describeFetchError(new TypeError('Failed to fetch'))).toContain('CORS dahil');
+
+    render(
+      React.createElement(SourceHealthPopover, {
+        sourceHealth: [
+          {
+            id: 'USGS',
+            label: 'USGS Depremler',
+            status: 'stale',
+            updatedAt: null,
+            eventCount: 0,
+            detail: 'Ağ hatası',
+          },
+        ],
+        sourcePanelOpen: true,
+        loadedFromCache: false,
+        hasLiveProvider: false,
+        isRefreshing: false,
+        lastUpdated: null,
+        onToggleSourcePanel: vi.fn(),
+        onRefreshLive: vi.fn(),
+      })
     );
-    expect(dataServiceSource).toMatch(/function describeFetchError\(error: unknown\): string/);
-    expect(dataServiceSource).toMatch(/CORS dahil/);
-    expect(dataServiceSource).toMatch(/GDELT yanıt biçimi beklenenden farklı/);
-    expect(appSource).toMatch(/setInterval\(\(\) => \{\s*if \(document\.visibilityState === 'visible'\) void refreshRef\.current\(\);\s*\}, 60 \* 1000\)/);
-    expect(appSource).toMatch(/refreshInFlightRef\.current/);
-    expect(appSource).toMatch(/setLastLiveCheckAt/);
-    expect(appSource).toMatch(/latestCheck/);
-    expect(topBarSource).toMatch(/CANLI AKIŞ YOK/);
-    expect(topBarSource).toMatch(/KISMİ AKIŞ/);
-    expect(topBarSource).toMatch(/henüz başarılı kontrol yok/);
-    expect(topBarSource).toMatch(/Son Başarılı Kontrol/);
-    expect(topBarSource).toMatch(/Henüz yok/);
-    expect(appSource).toMatch(/GDELT: filteredEvents\.filter/);
-    expect(appSource).toMatch(/searchAll\(filters\.searchQuery, countriesList, filteredEvents\)/);
+    expect(screen.getByText(/henüz başarılı kontrol yok/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sağlayıcı hatası: Ağ hatası/)).toBeInTheDocument();
   });
 
   it('regional live counts require provider coordinates and 280 km proximity', () => {

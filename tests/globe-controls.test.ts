@@ -1,15 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import {
   getClusterFocusAltitude,
   getGlobePixelRatio,
   scaleGlobePointOfView,
 } from '../src/services/globeControls';
-
-const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-const topBarSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
-const canvasSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlobeCanvas.tsx'), 'utf8');
+import { createGlobeMarkerElement } from '../src/services/globeMarkerHtml';
+import { TopBar } from '../src/components/TopBar';
 
 describe('globe controls', () => {
   it('zoom steps preserve the current globe target and stay within camera limits', () => {
@@ -29,9 +27,34 @@ describe('globe controls', () => {
   it('cluster drill-down moves from regional clusters to individual records', () => {
     expect(getClusterFocusAltitude(2)).toBe(1.25);
     expect(getClusterFocusAltitude(1)).toBe(0.72);
-    expect(canvasSource).toMatch(/bölgesel kümeleri aç/);
-    expect(canvasSource).toMatch(/tekil kayıtları göster/);
-    expect(canvasSource).toMatch(/getClusterFocusAltitude\(item\.detailLevel\)/);
+
+    const onZoomCluster = vi.fn();
+    const el = createGlobeMarkerElement(
+      {
+        type: 'cluster',
+        id: 'cluster-1',
+        lat: 39,
+        lng: 35,
+        detailLevel: 2,
+        category: 'afet',
+        severity: 'yuksek',
+        categoryCounts: { afet: 3 },
+        count: 3,
+        sourceCount: 1,
+      },
+      {
+        isRegionSelected: () => false,
+        isEventSelected: () => false,
+        onSelectRegion: vi.fn(),
+        onSelectChokepoint: vi.fn(),
+        onSelectEvent: vi.fn(),
+        onZoomCluster,
+      }
+    );
+
+    expect(el.getAttribute('aria-label')).toContain('bölgesel kümeleri aç');
+    el.click();
+    expect(onZoomCluster).toHaveBeenCalledWith(39, 35, 1.25);
   });
 
   it('globe sharpens high-capacity desktop rendering while protecting constrained systems', () => {
@@ -63,16 +86,41 @@ describe('globe controls', () => {
   });
 
   it('globe zoom and reset controls are connected to accessible toolbar buttons', () => {
-    expect(topBarSource).toMatch(/onZoomInGlobe/);
-    expect(topBarSource).toMatch(/onZoomOutGlobe/);
-    expect(topBarSource).toMatch(/onResetView/);
-    expect(topBarSource).toMatch(/Küreyi yakınlaştır/);
-    expect(topBarSource).toMatch(/Küreyi uzaklaştır/);
-    expect(topBarSource).toMatch(/Başlangıç görünümüne dön/);
-    expect(appSource).toMatch(/globeActionsRef\.current\?\.zoomIn\(\)/);
-    expect(appSource).toMatch(/globeActionsRef\.current\?\.zoomOut\(\)/);
-    expect(appSource).toMatch(/onResetView=\{handleResetView\}/);
-    expect(canvasSource).toMatch(/scaleGlobePointOfView/);
-    expect(canvasSource).toMatch(/getGlobePixelRatio\(/);
+    const onZoomInGlobe = vi.fn();
+    const onZoomOutGlobe = vi.fn();
+    const onResetView = vi.fn();
+
+    render(
+      React.createElement(TopBar, {
+        totalActiveEvents: 0,
+        lastUpdated: null,
+        timeRange: '24h',
+        viewMode: 'satellite',
+        autoRotate: true,
+        isRefreshing: false,
+        sourceHealth: [],
+        sourcePanelOpen: false,
+        onToggleSourcePanel: vi.fn(),
+        searchQuery: '',
+        searchResults: [],
+        searchInputRef: React.createRef<HTMLInputElement>(),
+        onSearchChange: vi.fn(),
+        onSelectSearchResult: vi.fn(),
+        onToggleViewMode: vi.fn(),
+        onToggleAutoRotate: vi.fn(),
+        onZoomInGlobe,
+        onZoomOutGlobe,
+        onResetView,
+        onRefreshLive: vi.fn(),
+      })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Küreyi yakınlaştır' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Küreyi uzaklaştır' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Başlangıç görünümüne dön' }));
+
+    expect(onZoomInGlobe).toHaveBeenCalledTimes(1);
+    expect(onZoomOutGlobe).toHaveBeenCalledTimes(1);
+    expect(onResetView).toHaveBeenCalledTimes(1);
   });
 });

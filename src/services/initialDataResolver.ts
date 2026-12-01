@@ -1,8 +1,9 @@
 import type { CountryGeoCollection, WorldIntelPayload } from '../types/intel';
+import { sanitizeHttpUrl } from './urlSanitizer';
 
 const CATEGORIES = new Set(['catisma', 'diplomasi', 'ekonomi', 'afet', 'teknoloji', 'gundem']);
 const SEVERITIES = new Set(['kritik', 'yuksek', 'orta', 'dusuk']);
-const PROVIDERS = new Set(['GDELT', 'USGS', 'EMSC', 'EONET', 'NWS', 'GDACS', 'SİSTEM']);
+const PROVIDERS = new Set(['GDELT', 'USGS', 'EMSC', 'EONET', 'NWS', 'GDACS', 'SWPC', 'SİSTEM']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -22,6 +23,8 @@ function isIntelEvent(value: unknown): boolean {
     && ((value.lat === null) === (value.lng === null))
     && typeof value.publishedAt === 'string'
     && Number.isFinite(Date.parse(value.publishedAt))
+    && (value.url === undefined || (typeof value.url === 'string' && (value.url.trim() === '' || sanitizeHttpUrl(value.url) !== '')))
+    && (value.imageUrl === undefined || value.imageUrl === null || (typeof value.imageUrl === 'string' && (value.imageUrl.trim() === '' || sanitizeHttpUrl(value.imageUrl) !== '')))
     && typeof value.sourceScore === 'number'
     && Number.isFinite(value.sourceScore);
 }

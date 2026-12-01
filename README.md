@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # ChronosEarth
 
 ChronosEarth, ücretsiz ve anahtarsız kamu veri akışlarını 3B dünya küresinde bir araya getiren sivil durumsal farkındalık uygulamasıdır. Kamu kaynaklarının kapsamı ve güncellenme hızı değişir; uygulama dünyadaki her olayı eksiksiz veya anlık göstermeyi garanti etmez.
@@ -21,7 +20,8 @@ Kümeleme performansını mevcut makinede eski doğrusal aramayla karşılaştı
 ## Mevcut kabiliyetler
 
 - Ülke sınırları, ülke/il seçimi, stratejik bölgeler ve boğazlar.
-- GDELT haberleri, USGS depremleri, NASA EONET açık afetleri, GDACS küresel afet uyarıları ve ABD Ulusal Hava Servisi (NWS) aktif hava uyarıları; başlangıçta yerel veri paketi, çevrimdışı kullanım için IndexedDB önbelleği.
+- GDELT haberleri, USGS depremleri, EMSC SeismicPortal depremleri (CC BY 4.0, Avrupa–Akdeniz odaklı), NASA EONET açık afetleri, GDACS küresel afet uyarıları ve ABD Ulusal Hava Servisi (NWS) aktif hava uyarıları; başlangıçta yerel veri paketi, çevrimdışı kullanım için IndexedDB önbelleği.
+- Pimsiz haber ve uyarılar için `Küresel Olay Akışı` çekmecesi (`A` kısayolu) ve panoya özet/koordinat kopyalama desteği.
 - Görünür sekmede başlangıç kontrolü ve dakikalık TTL taraması; yalnızca süresi dolan ücretsiz kaynaklar yenilenir, kullanıcı elle kontrolü de başlatabilir.
 - Kategori, şiddet, kaynak puanı ve zaman filtresi; koordinatsız haberlerde yapay harita pini oluşturulmaz.
 - Olay pinleri uzak görünümde sayılı kümelere dönüşür; kümeyi seçip yakınlaştırınca kayıtlar tek tek görünür, olay listesi aynı kalır.
@@ -34,7 +34,7 @@ Kümeleme performansını mevcut makinede eski doğrusal aramayla karşılaştı
 
 ## Veri notları
 
-GDELT haberleri olay koordinatı içermez. Başlıkta ülke adı geçse bile bu, haberin olay yerini kanıtlamaz; ülke profiline olay olarak bağlanmaz ve küre pini konmaz. GDELT `sourcecountry` yayıncının ülkesidir. USGS ve EONET koordinatları ilgili sağlayıcıların olay koordinatlarıdır. Kaynak puanı yayıncı/sağlayıcı düzeyinde kaba bir göstergedir; haber içeriğinin doğruluğu anlamına gelmez. Ağ yokken sahte “canlı olay” üretmek yerine boş/yedek veri gösterilir.
+GDELT haberleri olay koordinatı içermez. Başlıkta ülke adı geçse bile bu, haberin olay yerini kanıtlamaz; ülke profiline olay olarak bağlanmaz ve küre pini konmaz. GDELT `sourcecountry` yayıncının ülkesidir. USGS, EMSC ve EONET koordinatları ilgili sağlayıcıların olay koordinatlarıdır. EMSC SeismicPortal (`CC BY 4.0`) Avrupa–Akdeniz sismik kapsamını güçlendirir; USGS ile aynı depremi (`180 sn`, `50 km`, `0.5 mag`) bildirdiğinde çift pin oluşmaması için USGS kaydı korunur ve `EMSC-CSEM SeismicPortal (CC BY 4.0)` atfı arayüzde gösterilir. Kaynak puanı yayıncı/sağlayıcı düzeyinde kaba bir göstergedir; haber içeriğinin doğruluğu anlamına gelmez. Ağ yokken sahte “canlı olay” üretmek yerine boş/yedek veri gösterilir.
 
 NWS uyarıları ABD ile sınırlıdır. Poligon merkezinin küredeki yeri yaklaşık uyarı alanını gösterir; olayın doğrulanmış konumu değildir. Geometrisi olmayan uyarılar listede görünür, ancak kürede pin almaz.
 
@@ -56,6 +56,3 @@ GDACS açık GeoJSON akışı çoklu afet türlerinde en fazla 100 güncel kayd�
 - [Proje durumu](PROJECT_STATE.md)
 - [Sistem tanımı](SPEC.md)
 - [Ajan yönergeleri](AGENTS.md)
-=======
-# ChronosEarth
->>>>>>> 352e7f8c9161679c612cc8ec5b60bfc2c6929b24

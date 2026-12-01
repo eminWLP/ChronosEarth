@@ -142,7 +142,7 @@ describe('RightIntelPanel', () => {
   it('shows empty state when no events exist in Canlı Akış tab', () => {
     renderPanel({ selectedCountry: makeCountry(), countryEvents: [] });
     fireEvent.click(screen.getByRole('tab', { name: /Canlı Akış/i }));
-    expect(screen.getByText(/bu ülkeye ait kayıtlı olay bulunmuyor/i)).toBeInTheDocument();
+    expect(screen.getByText(/bu ülkeye ait konumlu olay bulunmuyor/i)).toBeInTheDocument();
   });
 
   it('shows country profile data: population and government form', () => {

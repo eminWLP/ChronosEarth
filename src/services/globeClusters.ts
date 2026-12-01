@@ -132,11 +132,13 @@ export function groupEventsForGlobe(
       bucket.sumY += eventVector.y;
       bucket.sumZ += eventVector.z;
       const magnitude = Math.hypot(bucket.sumX, bucket.sumY, bucket.sumZ);
-      bucket.x = bucket.sumX / magnitude;
-      bucket.y = bucket.sumY / magnitude;
-      bucket.z = bucket.sumZ / magnitude;
-      bucket.lat = Math.atan2(bucket.z, Math.hypot(bucket.x, bucket.y)) * 180 / Math.PI;
-      bucket.lng = Math.atan2(bucket.y, bucket.x) * 180 / Math.PI;
+      if (magnitude > 1e-12) {
+        bucket.x = bucket.sumX / magnitude;
+        bucket.y = bucket.sumY / magnitude;
+        bucket.z = bucket.sumZ / magnitude;
+        bucket.lat = Math.atan2(bucket.z, Math.hypot(bucket.x, bucket.y)) * 180 / Math.PI;
+        bucket.lng = Math.atan2(bucket.y, bucket.x) * 180 / Math.PI;
+      }
       bucket.providers.add(event.provider);
       bucket.categoryCounts[event.category] = (bucket.categoryCounts[event.category] || 0) + 1;
 

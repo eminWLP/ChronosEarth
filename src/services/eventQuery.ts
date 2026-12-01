@@ -104,10 +104,10 @@ export function calcDistanceKm(lat1: number, lon1: number, lat2: number, lon2: n
 
 export function updateRegionsWithLiveEvents(regions: RegionInfo[], events: IntelEvent[]): RegionInfo[] {
   if (!regions || regions.length === 0) return [];
-  if (!events || events.length === 0) return regions;
+  const safeEvents = events || [];
 
   return regions.map((reg) => {
-    const matchingEvents = events.filter((ev) => {
+    const matchingEvents = safeEvents.filter((ev) => {
       if (ev.lat === null || ev.lng === null) return false;
       const dist = calcDistanceKm(ev.lat, ev.lng, reg.lat, reg.lng);
       return dist <= 280;
@@ -155,7 +155,7 @@ export function filterEvents(events: IntelEvent[], filters: FilterState): IntelE
     if (filters.sourceScoreFilter === '85plus' && ev.sourceScore < 85) return false;
 
     const evTime = new Date(ev.publishedAt).getTime();
-    if (!Number.isNaN(evTime) && evTime < minEpoch) return false;
+    if (Number.isNaN(evTime) || evTime < minEpoch) return false;
 
     if (query) {
       const hay = `${ev.titleTr} ${ev.countryNameTr} ${ev.locationNameTr} ${ev.sourceDomain}`.toLocaleLowerCase(
@@ -291,11 +291,12 @@ export function searchAll(
       ev.titleTr.toLocaleLowerCase('tr-TR').includes(q) ||
       ev.locationNameTr.toLocaleLowerCase('tr-TR').includes(q)
     ) {
+      const catMeta = CATEGORY_META[ev.category] || CATEGORY_META.gundem;
       results.push({
         type: 'event',
         id: ev.id,
         title: ev.titleTr,
-        subtitle: `${CATEGORY_META[ev.category].shortLabel} · ${ev.countryNameTr}`,
+        subtitle: `${catMeta.shortLabel} · ${ev.countryNameTr}`,
         lat: ev.lat,
         lng: ev.lng,
         event: ev,
@@ -304,4 +305,29 @@ export function searchAll(
   }
 
   return results.slice(0, 14);
+}
+
+/**
+ * Seçili ülkenin adı yalnızca haber başlığında geçen (konumu doğrulanmamış) GDELT kayıtlarını bulur.
+ * P-03 gereği bu kayıtlar asla konumlu olay sayacına veya harita pimine eklenmez.
+ */
+export function findCountryMentionedNews(
+  events: IntelEvent[],
+  country: Pick<CountryIntel, 'nameEn' | 'nameTr'>
+): IntelEvent[] {
+  const names = [country.nameEn, country.nameTr]
+    .map((n) => n.trim())
+    .filter((n) => n.length >= 4);
+  if (names.length === 0) return [];
+
+  const matchers = names.map((name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^\\p{L}])${escaped}(?:$|[^\\p{L}])`, 'iu');
+  });
+
+  return events.filter((ev) => {
+    if (ev.provider !== 'GDELT' || ev.countryIso3 !== null) return false;
+    const hay = `${ev.originalTitle || ''} ${ev.titleTr || ''}`;
+    return matchers.some((rx) => rx.test(hay));
+  });
 }

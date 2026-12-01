@@ -20,6 +20,7 @@ const defaultFilters: FilterState = {
     EONET: true,
     NWS: true,
     GDACS: true,
+    SWPC: true,
   },
   minSeverity: 'tumu',
   sourceScoreFilter: 'tumu',
